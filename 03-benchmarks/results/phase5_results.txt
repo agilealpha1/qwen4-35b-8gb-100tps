@@ -1,0 +1,20 @@
+﻿Phase 5 - v3 prose calibration, multi-genre quality harness, like-for-like v0.8.2.2, ctx 16384
+date     : 2026-12-10 08:13 | NVIDIA GeForce RTX 3070 Ti Laptop GPU, 621.24, 8192 MiB | idle GPU memory before the runs: 979 MiB
+
+SPEED: identical flags on both servers (-ngl 99 --fit off -fitt 500), 6 prompts x 256 tokens
+------------------------------------------------------------------------------------------------------------------------
+model    server       ctx config               resident decode t/s  prefill accept%  peakVRAM ctx used  fit line / status
+K108-v3  v0.8.2.2    8192 top8_mtp0                True      79.58    696.8       -      7074     8192  
+K108-v3  v0.8.2.2    8192 top8_d2_ps0.95           True     108.55    378.5    62.2      7447     8192  
+K108-v3  v0.8.1.2    8192 top8_mtp0                True      79.58    597.6       -      7017     8192  
+K108-v3  v0.8.1.2    8192 top8_d2_ps0.95           True      105.8    432.7    63.2      7370     8192  
+K112-v3  v0.8.2.2    8192 top8_mtp0                True      80.83    701.5       -      7170     8192  
+K112-v3  v0.8.2.2    8192 top8_d2_ps0.95          False      98.14    187.8    63.4      7294     8192  6487 MiB at ctx 8192 [weights 6064 + KV 298 + compute 124] vs 7183 MiB free, target margin 800 MiB
+K112-v3  v0.8.1.2    8192 top8_mtp0                True      81.82      619       -      7722     8192  
+K112-v3  v0.8.1.2    8192 top8_d2_ps0.95          False      61.72    170.7    66.1      6915     8192  6487 MiB at ctx 8192 [weights 6064 + KV 298 + compute 124] vs 7183 MiB free, target margin 800 MiB
+K108-v3  v0.8.2.2   16384 top8_mtp0                True      79.94    724.1       -      7032    16384  
+K108-v3  v0.8.2.2   16384 top8_d2_ps0.95          False      95.43    193.7    60.9      6824    16384  6389 MiB at ctx 16384 [weights 5906 + KV 351 + compute 131] vs 7183 MiB free, target margin 800 MiB
+K108-v3  v0.8.1.2   16384 top8_mtp0                True      81.43    634.3       -      7060    16384  
+K108-v3  v0.8.1.2   16384 top8_d2_ps0.95          False      56.57    278.2    66.5      7308    16384  6389 MiB at ctx 16384 [weights 5906 + KV 351 + compute 131] vs 7183 MiB free, target margin 800 MiB
+
+total time 220.0 min

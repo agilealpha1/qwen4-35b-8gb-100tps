@@ -1,0 +1,18 @@
+# Large model weights, binaries, traces, and logs
+*.gguf
+*.bin
+*.exe
+*.dll
+*.obj
+*.zip
+*.tar
+*.tmp
+*.log
+*.jsonl
+__pycache__/
+models/
+downloads/
+bin/
+logs/
+outputs/
+quality/

@@ -1,0 +1,56 @@
+Q4_0 GEMV roofline benchmark  (block = 32 weights, 20 B, 0.625 B/weight)
+CPU      : 12th Gen Intel(R) Core(TM) i7-12700H
+ISA      : AVX yes  AVX2 yes  FMA yes  AVX-VNNI yes  (OS YMM state on)
+Topology : 6 P-cores (+6 SMT siblings), 8 E-cores
+
+[verify] ASM AVX2 vs scalar C reference (pass: max_abs_err < 1e-4)
+      1 x 32     max_abs_err = 1.490e-08  OK
+      3 x 64     max_abs_err = 3.725e-08  OK
+     37 x 256    max_abs_err = 7.451e-08  OK
+      7 x 11008  max_abs_err = 1.311e-06  OK
+   1024 x 4096   max_abs_err = 1.192e-06  OK
+
+[tier 1] cache-hot  1024 x 4096  (2.62 MB of Q4 weights, static row split)
+  Scalar C                    1 thr      1.506 ms/pass     1.74 GB/s     5.57 GFLOP/s
+  ASM AVX2                    1 thr      0.215 ms/pass    12.17 GB/s    38.94 GFLOP/s
+  ASM AVX2 6P                 6 thr      0.050 ms/pass    52.75 GB/s   168.80 GFLOP/s
+  ASM AVX2 6P+HT             12 thr      0.050 ms/pass    52.47 GB/s   167.91 GFLOP/s
+
+[tier 2] DRAM-bound  204800 x 4096  (524 MB of Q4 weights >> 24 MB L3, dynamic 64-row chunks)
+  Scalar C                    1 thr    317.646 ms/pass     1.65 GB/s     5.28 GFLOP/s
+  ASM AVX2                    1 thr     53.260 ms/pass     9.84 GB/s    31.50 GFLOP/s
+  ASM AVX2 6P                 6 thr     11.274 ms/pass    46.50 GB/s   148.81 GFLOP/s
+  ASM AVX2 6P+HT             12 thr     10.326 ms/pass    50.77 GB/s   162.47 GFLOP/s
+  ASM AVX2 P+E cores         14 thr      9.321 ms/pass    56.25 GB/s   179.98 GFLOP/s
+  ASM AVX2 all threads       20 thr      8.270 ms/pass    63.40 GB/s   202.87 GFLOP/s
+  (every ASM run above matched the scalar result for all 204800 rows)
+
+[tier 3] NVMe direct I/O  C:\hackpapers\q4-gemv-asm\q4_stream.tmp  (524 MB, 4 x 8.2 MB reads in flight)
+  wrote temp file at 2.66 GB/s (unbuffered, write-through)
+  Raw read (no compute)       1 thr    147.398 ms/pass     3.56 GB/s     0.00 GFLOP/s
+  Read + ASM AVX2 GEMV        1 thr    148.407 ms/pass     3.53 GB/s    11.30 GFLOP/s
+  streamed GEMV vs in-RAM scalar result: max_abs_err = 2.384e-06 OK
+  temp file deleted: yes
+
+=============================================================================================
+ ROOFLINE SUMMARY   GB/s = Q4 weight bytes / time;  tok/s = GB/s / 1.9 GB per token
+                    (Qwen4-35B-A3B, ~3.5B active params at 4-bit)
+---------------------------------------------------------------------------------------------
+ Tier         Kernel / config           Thr     ms/pass      GB/s    GFLOP/s tok/s (proj)
+---------------------------------------------------------------------------------------------
+ 1 Cache-hot  Scalar C                    1       1.506      1.74       5.57         0.92
+ 1 Cache-hot  ASM AVX2                    1       0.215     12.17      38.94         6.41
+ 1 Cache-hot  ASM AVX2 6P                 6       0.050     52.75     168.80        27.76
+ 1 Cache-hot  ASM AVX2 6P+HT             12       0.050     52.47     167.91        27.62
+
+ 2 DRAM       Scalar C                    1     317.646      1.65       5.28         0.87
+ 2 DRAM       ASM AVX2                    1      53.260      9.84      31.50         5.18
+ 2 DRAM       ASM AVX2 6P                 6      11.274     46.50     148.81        24.48
+ 2 DRAM       ASM AVX2 6P+HT             12      10.326     50.77     162.47        26.72
+ 2 DRAM       ASM AVX2 P+E cores         14       9.321     56.25     179.98        29.60
+ 2 DRAM       ASM AVX2 all threads       20       8.270     63.40     202.87        33.37
+
+ 3 NVMe       Raw read (no compute)       1     147.398      3.56          -         1.87
+ 3 NVMe       Read + ASM AVX2 GEMV        1     148.407      3.53      11.30         1.86
+=============================================================================================
+ Arithmetic intensity of Q4_0 GEMV = 64 FLOP / 20 B = 3.2 FLOP/byte.

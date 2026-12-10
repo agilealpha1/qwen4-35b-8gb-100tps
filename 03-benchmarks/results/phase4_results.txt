@@ -1,0 +1,48 @@
+﻿Phase 4 step 1 - zero-compile quick wins: llamAmpere v0.8.2.2 and K108-v2
+date     : 2026-12-09 21:08 | NVIDIA GeForce RTX 3070 Ti Laptop GPU, 621.24, 8192 MiB | idle GPU memory before the runs: 721 MiB
+servers  : v0.8.2.2 = --fit on -fitt 500 ; v0.8.1.2 = -ngl 99 --fit off -fitt 500 (Phase 3 settings)
+
+RESIDENCY / SPEED MATRIX (6 prompts x 256 tokens, token-weighted decode)
+------------------------------------------------------------------------------------------------------------------------
+model    server      ctx config               resident decode t/s  prefill accept%  peakVRAM ctx used  fit line / status
+K112-v2  v0.8.2.2   8192 top8_mtp0                True      74.26    324.8       -      7104     8192  
+K112-v2  v0.8.2.2   8192 top8_d2_ps0.95           True      87.41    353.9    62.3      7474     8192  
+K112-v2  v0.8.2.2   8192 top6_d2_ps0.80           True      90.52    344.9    59.8      7422     8192  
+K112-v2  v0.8.2.2   4096 top8_mtp0                True      81.11      447       -      6889     4096  
+K112-v2  v0.8.2.2   4096 top8_d2_ps0.95           True       93.3    365.2    63.3      7429     4096  
+K112-v2  v0.8.2.2   4096 top6_d2_ps0.80           True     101.47    375.4    60.8      7348     4096  
+K112-v2  v0.8.1.2   8192 top8_mtp0                True      78.92    604.9       -      7103     8192  
+K112-v2  v0.8.1.2   8192 top8_d2_ps0.95          False      61.16    183.2    62.8      6824     8192  6487 MiB at ctx 8192 [weights 6064 + KV 298 + compute 124] vs 7183 MiB free, target margin 800 MiB
+K112-v2  v0.8.1.2   8192 top6_d2_ps0.80          False      65.34    194.6    61.4      6710     8192  6476 MiB at ctx 8192 [weights 6064 + KV 298 + compute 113] vs 7183 MiB free, target margin 800 MiB
+K112-v2  v0.8.1.2   4096 top8_mtp0                True      82.84    730.4       -      7029     4096  
+K112-v2  v0.8.1.2   4096 top8_d2_ps0.95          False      59.15    189.1    62.8      6764     4096  6462 MiB at ctx 4096 [weights 6064 + KV 273 + compute 124] vs 7183 MiB free, target margin 800 MiB
+K112-v2  v0.8.1.2   4096 top6_d2_ps0.80          False      58.06    182.6    59.4      6841     4096  6442 MiB at ctx 4096 [weights 6064 + KV 273 + compute 104] vs 7183 MiB free, target margin 800 MiB
+K108-v2  v0.8.2.2   8192 top8_mtp0                True      81.27    389.8       -      6825     8192  
+K108-v2  v0.8.2.2   8192 top8_d2_ps0.95           True      94.88    364.7    62.6      7202     8192  
+K108-v2  v0.8.2.2   8192 top6_d2_ps0.80           True      97.71    376.2    57.2      7217     8192  
+K108-v2  v0.8.2.2   4096 top8_mtp0                True      84.03    438.3       -      6831     4096  
+K108-v2  v0.8.2.2   4096 top8_d2_ps0.95           True      99.79    406.2    61.6      7178     4096  
+K108-v2  v0.8.2.2   4096 top6_d2_ps0.80           True     102.43    377.9    60.5      7151     4096  
+K108-v2  v0.8.1.2   8192 top8_mtp0                True      84.35    704.2       -      6922     8192  
+K108-v2  v0.8.1.2   8192 top8_d2_ps0.95           True     108.18    442.6    66.7      7271     8192  
+K108-v2  v0.8.1.2   8192 top6_d2_ps0.80           True     106.95      468    57.7      7254     8192  
+K108-v2  v0.8.1.2   4096 top8_mtp0                True      86.12    709.1       -      6867     4096  
+K108-v2  v0.8.1.2   4096 top8_d2_ps0.95           True     106.95    448.8    66.3      7237     4096  
+K108-v2  v0.8.1.2   4096 top6_d2_ps0.80           True     111.51    479.8    59.8      7218     4096  
+  draft window [K112-v2 v0.8.2.2 ctx 8192 top8_mtp0]: [ON      ] LLAMA_Q4S_WIN              1                            table; single-split MTP draft/verify window + SELFCOMMIT (-np 1 only)
+  draft window [K112-v2 v0.8.2.2 ctx 8192 top8_d2_ps0.95]: cmn  common_fit_a: draft window 0 fits (ctx 8192 kept, margin verified) || [ON      ] LLAMA_Q4S_WIN              1                            table; single-split MTP draft/verify window + SELFCOMMIT (-np 1 only)
+  draft window [K112-v2 v0.8.2.2 ctx 8192 top6_d2_ps0.80]: cmn  common_fit_a: draft window 0 fits (ctx 8192 kept, margin verified) || [ON      ] LLAMA_Q4S_WIN              1                            table; single-split MTP draft/verify window + SELFCOMMIT (-np 1 only)
+fastest fully-resident config: K108-v2 v0.8.1.2 ctx 4096 top6_d2_ps0.80 -> 111.51 tok/s (MTP accept 59.8%)
+
+EVAL (40 held-out items, greedy, Top-8, MTP off; grader takes all code blocks if the last one fails)
+------------------------------------------------------------------------------------------------------------------------
+model            total        numbers  word problems    age puzzles         python
+unpruned        40/40       12/12          10/10           6/6           12/12    
+K104-v2         31/40        9/12           8/10           6/6            8/12    
+K108-v2         37/40       11/12           9/10           6/6           11/12    
+K112            13/40        3/12           0/10           0/6           10/12    
+K112-v2         36/40       11/12           9/10           6/6           10/12    
+K112-v2_v0822   33/40       11/12           9/10           6/6            7/12    
+K96             13/40        3/12           0/10           0/6           10/12    
+
+total time 42.7 min

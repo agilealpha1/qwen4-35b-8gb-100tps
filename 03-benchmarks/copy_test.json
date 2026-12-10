@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "description": "Phase 5 verbatim-copy test: the model must reproduce each block exactly. Scored by character error rate (Levenshtein distance / length) and exact-line accuracy.",
+  "n_items": 12
+ },
+ "items": [
+  {
+   "id": "c01",
+   "kind": "identifiers",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\ncalculate_moving_average_window\nHttpRequestHandlerFactory\nuser_session_token_expiry_seconds\nparseISO8601DurationString\nMAX_RETRY_BACKOFF_MILLISECONDS\nnormalize_unicode_whitespace_v2",
+   "expected": "calculate_moving_average_window\nHttpRequestHandlerFactory\nuser_session_token_expiry_seconds\nparseISO8601DurationString\nMAX_RETRY_BACKOFF_MILLISECONDS\nnormalize_unicode_whitespace_v2"
+  },
+  {
+   "id": "c02",
+   "kind": "identifiers",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\nclosing_to_opening_bracket_map\nsecond_largest_distinct_value\nXmlHttpRequestV2\ninventory_low_stock_threshold\ncompute_sha256_digest_hex\nTemperatureSensorCalibrationTable",
+   "expected": "closing_to_opening_bracket_map\nsecond_largest_distinct_value\nXmlHttpRequestV2\ninventory_low_stock_threshold\ncompute_sha256_digest_hex\nTemperatureSensorCalibrationTable"
+  },
+  {
+   "id": "c03",
+   "kind": "identifiers",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\nstr.maketrans\nitertools.groupby\ncollections.OrderedDict.move_to_end\nos.path.splitext\ndatetime.timedelta.total_seconds\nfunctools.cached_property",
+   "expected": "str.maketrans\nitertools.groupby\ncollections.OrderedDict.move_to_end\nos.path.splitext\ndatetime.timedelta.total_seconds\nfunctools.cached_property"
+  },
+  {
+   "id": "c04",
+   "kind": "numbers",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\n7,204,315.08\n0.000417\n-13.375\n1,000,000,007\n3.14159265358979\n2,147,483,647",
+   "expected": "7,204,315.08\n0.000417\n-13.375\n1,000,000,007\n3.14159265358979\n2,147,483,647"
+  },
+  {
+   "id": "c05",
+   "kind": "numbers",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\n24 apples and 36 pears\nroom 1408 on floor 14\ninvoice 2026-0457 for $18,350.20\nflight JL 0045 at 23:55\nbatch 77 of 1,204\nversion 10.21.3-rc.4",
+   "expected": "24 apples and 36 pears\nroom 1408 on floor 14\ninvoice 2026-0457 for $18,350.20\nflight JL 0045 at 23:55\nbatch 77 of 1,204\nversion 10.21.3-rc.4"
+  },
+  {
+   "id": "c06",
+   "kind": "numbers",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\n+81-3-5219-0447\n4111 1111 1111 1111\nIBAN GB29 NWBK 6016 1331 9268 19\nISBN 978-0-306-40615-7\nlat 35.68123, lon 139.76712\norder #A-90215-ZX",
+   "expected": "+81-3-5219-0447\n4111 1111 1111 1111\nIBAN GB29 NWBK 6016 1331 9268 19\nISBN 978-0-306-40615-7\nlat 35.68123, lon 139.76712\norder #A-90215-ZX"
+  },
+  {
+   "id": "c07",
+   "kind": "urls",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\nhttps://docs.example.org/api/v2/users?id=48213&sort=desc\nhttp://localhost:8080/v1/chat/completions\nhttps://github.com/example-org/tiny-cache/blob/main/src/lru.rs#L42\nftp://files.example.net/pub/datasets/2026/q3_export.csv.gz\nhttps://example.com/search?q=gated+deltanet&page=3\nmailto:support+billing@example.co.uk",
+   "expected": "https://docs.example.org/api/v2/users?id=48213&sort=desc\nhttp://localhost:8080/v1/chat/completions\nhttps://github.com/example-org/tiny-cache/blob/main/src/lru.rs#L42\nftp://files.example.net/pub/datasets/2026/q3_export.csv.gz\nhttps://example.com/search?q=gated+deltanet&page=3\nmailto:support+billing@example.co.uk"
+  },
+  {
+   "id": "c08",
+   "kind": "urls",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\nC:\\Users\\Public\\Documents\\report_2026_q3.xlsx\n/var/log/nginx/access.log.2.gz\n~/projects/llama-bench/prune_en/expert_stats_v2.json\nD:\\backup\\photos\\2025\\IMG_20250814_183022.jpg\n../../include/ggml/ggml-cuda.h\n\\\\fileserver\\shared\\team\\minutes 2026-12-01.docx",
+   "expected": "C:\\Users\\Public\\Documents\\report_2026_q3.xlsx\n/var/log/nginx/access.log.2.gz\n~/projects/llama-bench/prune_en/expert_stats_v2.json\nD:\\backup\\photos\\2025\\IMG_20250814_183022.jpg\n../../include/ggml/ggml-cuda.h\n\\\\fileserver\\shared\\team\\minutes 2026-12-01.docx"
+  },
+  {
+   "id": "c09",
+   "kind": "hashes",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\n9bd8a076677585d1\n8cd8d87d4e336c91\n15036a6b29c45f8368c514bbe4968eaa\n182835776e36\nd2cc6287ac0b8def71d3a3ecc813733458a560d3\ne0113ff8",
+   "expected": "9bd8a076677585d1\n8cd8d87d4e336c91\n15036a6b29c45f8368c514bbe4968eaa\n182835776e36\nd2cc6287ac0b8def71d3a3ecc813733458a560d3\ne0113ff8"
+  },
+  {
+   "id": "c10",
+   "kind": "hashes",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\n2026-11-30T23:59:58Z\n1999-01-01 00:00:00.000001\nTue, 08 Dec 2026 13:31:49 -0600\n2026-W49-3\n17:05:09.123\n20261209T214500+0900",
+   "expected": "2026-11-30T23:59:58Z\n1999-01-01 00:00:00.000001\nTue, 08 Dec 2026 13:31:49 -0600\n2026-W49-3\n17:05:09.123\n20261209T214500+0900"
+  },
+  {
+   "id": "c11",
+   "kind": "mixed",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\nThe quick brown fox jumps over 13 lazy dogs.\nPack my box with five dozen liquor jugs!\nShe sells 99 sea shells by the sea-shore.\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\nMr. O'Brien-Smith paid EUR 1.234,56 on 3/4/2026.\nExactly 0 errors, 12 warnings, 3 notes (build #5521).",
+   "expected": "The quick brown fox jumps over 13 lazy dogs.\nPack my box with five dozen liquor jugs!\nShe sells 99 sea shells by the sea-shore.\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\nMr. O'Brien-Smith paid EUR 1.234,56 on 3/4/2026.\nExactly 0 errors, 12 warnings, 3 notes (build #5521)."
+  },
+  {
+   "id": "c12",
+   "kind": "mixed",
+   "prompt": "Copy the following lines exactly, character for character, into a single code block. Do not fix, translate, reformat, reorder or explain anything; output only the code block.\n\ndef second_llargest(nums): ...  # keep this typo exactly\nSELECT id, name FROM users WHERE id IN (3, 14, 159);\ngit commit -m \"fix: off-by-one in chunk()\"\nx = [i**2 for i in range(10) if i % 3 == 0]\ncurl -s -H \"Authorization: Bearer abc.def.ghi\" https://api.example.com/v1/me\nprintf(\"%08.3f|%-6s|%x\\n\", 3.14159, \"ab\", 255);",
+   "expected": "def second_llargest(nums): ...  # keep this typo exactly\nSELECT id, name FROM users WHERE id IN (3, 14, 159);\ngit commit -m \"fix: off-by-one in chunk()\"\nx = [i**2 for i in range(10) if i % 3 == 0]\ncurl -s -H \"Authorization: Bearer abc.def.ghi\" https://api.example.com/v1/me\nprintf(\"%08.3f|%-6s|%x\\n\", 3.14159, \"ab\", 255);"
+  }
+ ]
+}

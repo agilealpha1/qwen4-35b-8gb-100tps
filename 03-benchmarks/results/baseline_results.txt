@@ -1,0 +1,24 @@
+﻿llamAmpere unpruned GPU baseline - Qwen4-35B-A3B-ATX-8GB-2.9bpw + qwen4_ple_iq4_nl
+date      : 2026-12-09 14:07   llamAmpere: v0.8.1.2  (explicit 8 GB flags, ctx 32768)
+hardware  : NVIDIA GeForce RTX 3070 Ti Laptop GPU, 621.24, 8192 MiB | 12th Gen Intel(R) Core(TM) i7-12700H | 15.7 GiB RAM | idle GPU memory before runs: 1090 MiB
+workload  : 523-token English+Python prompt, 256 generated tokens, temperature 0.6, seed 42, median of 3 runs, prompt cache off
+
+config     top-k  MTP prefill t/s decode t/s  accept %   gen peakVRAM MiB peak WS GB  peak priv  min free  status
+------------------------------------------------------------------------------------------------------------------------
+k0_mtp0        ?  off       174.8      61.26         -   256        7158          4          4      0.10  ok
+k0_mtp1        ?   on       201.2      51.48      66.7   256        6692          4          4      0.26  ok
+k6_mtp0        ?  off        57.9      68.29         -   256        6917          4          4      0.01  override ignored (n_expert_used=)
+k6_mtp1        ?   on       216.2      57.29      61.0   256        6838          4          4      0.11  override ignored (n_expert_used=)
+k4_mtp0        ?  off       205.7      80.52         -   256        6668          4          4      0.33  override ignored (n_expert_used=)
+k4_mtp1        ?   on       220.7      68.02      68.5   256        7088          4          4      0.35  override ignored (n_expert_used=)
+
+peakVRAM = whole-card nvidia-smi maximum (includes desktop; idle above). peak WS = llama-server peak working set
+(includes memory-mapped model pages); peak priv = peak private commit; min free = lowest free physical RAM seen (GB).
+
+Output excerpts (first 400 chars; full text in outputs\gen_<config>.txt):
+[k0_mtp0] --- reasoning --- We need to answer three questions. Let me analyze the code. Code: ```python import threading import time from collections import OrderedDict class TTLCache: """Thread-safe LRU cache with a per-entry time to live.""" def __init__(self, max_size=1024, ttl=60.0, clock=time.monotonic): self.max_size = max_size self.ttl = ttl self.clock = clock self._data = OrderedDict() self._lock = 
+[k0_mtp1] --- reasoning --- We need to answer three questions. Let me analyze the module. The module: TTLCache class, thread-safe LRU cache with TTL. Uses OrderedDict, lock, clock injection, hits/misses/evictions counters. Bugs: 1. In `put`, when key already in `_data`, it calls `move_to_end(key)` then sets `self._data[key] = ...`. Actually setting an existing key in an OrderedDict does NOT change its posit
+[k6_mtp0] --- reasoning --- We need to answer three questions. Let me analyze the code. The module: TTLCache, thread-safe LRU cache with per-entry TTL. Bugs: 1. `get` doesn't update recency — LRU policy requires moving accessed entries to end (move_to_end). So LRU ordering is never updated on read; eviction order is wrong. 2. `put` evicts `popitem(last=True)` — that's the *most recently used* (newest) entry
+[k6_mtp1] --- reasoning --- We need to answer the three questions. Let me carefully analyze the code. The module: TTLCache with max_size, ttl, clock (time.monotonic default), _data OrderedDict, _lock, hits/misses/evictions counters. Bugs: 1. **LRU eviction is wrong**: `self._data.popitem(last=True)` pops the *most recently used* item (the end of the OrderedDict), not the least recently used. Should be `popi
+[k4_mtp0] --- reasoning --- We need to answer three parts. Let's analyze the code carefully. The module: TTLCache, thread-safe LRU cache with per-entry TTL. Bugs: 1. `put` does not move existing key to end / actually it does `move_to_end` but then assigns `self._data[key] = ...` — in Python, assigning to an existing key in an OrderedDict does NOT change its position (in CPython, assignment to existing key k
+[k4_mtp1] --- reasoning --- We need to answer the three questions. Let's analyze the code carefully. The module: TTLCache, thread-safe LRU cache with per-entry TTL. ```python import threading import time from collections import OrderedDict class TTLCache: def __init__(self, max_size=1024, ttl=60.0, clock=time.monotonic): self.max_size = max_size self.ttl = ttl self.clock = clock self._data = OrderedDict() s
