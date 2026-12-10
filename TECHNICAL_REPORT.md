@@ -69,7 +69,7 @@ flowchart LR
 
 ## 2. Phase 0: Pure x86-64 AVX2 Assembly Roofline Verification
 
-Before touching GPU tooling, we built a minimal 3-file benchmark ([q4_gemv.asm](file:///C:/hackpapers/q4-gemv-asm/q4_gemv.asm), [bench.c](file:///C:/hackpapers/q4-gemv-asm/bench.c), [build.ps1](file:///C:/hackpapers/q4-gemv-asm/build.ps1)) using **NASM 3.02** + **LLVM-MinGW Clang 23.1.6** with zero external libraries. The 120-line Win64-ABI AVX2+FMA kernel matched scalar C to `max_abs_err = 1.31e-6` across all 204,800 rows.
+Before touching GPU tooling, we built a minimal 3-file benchmark ([q4_gemv.asm](./01-asm-roofline/q4_gemv.asm), [bench.c](./01-asm-roofline/bench.c), [build.ps1](./01-asm-roofline/build.ps1)) using **NASM 3.02** + **LLVM-MinGW Clang 23.1.6** with zero external libraries. The 120-line Win64-ABI AVX2+FMA kernel matched scalar C to `max_abs_err = 1.31e-6` across all 204,800 rows.
 
 | Tier | Kernel / Config | Threads | ms / pass | Bandwidth | Compute | Projected `tok/s` (1.9 GB/tok) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -174,14 +174,14 @@ Pre-warming `llamAmpere`'s VRAM expert cache at startup with 4,010 hot experts f
    - Upgrade evaluation to **5–10K held-out multi-genre tokens (KLD + Top-1%) + a verbatim-copy CER test + Top-8 vs Top-6 scoring**.
    - Test `K108` at **`ctx 16384`** for practical multi-turn thinking chats.
 4. **One-Click Daily Launcher (Fixed)**:
-   - [launch_best_rtx3070.ps1](file:///C:/hackpapers/llamAmpere-bench/launch_best_rtx3070.ps1) now includes `--spec-draft-n-min-adaptive 1`, idle VRAM pre-flight check (`> 750 MiB` warning), `$SrvArgs` rename, and automatic `Env:LLAMA_Q4S_*` cleanup on exit.
+   - [launch_best_rtx3070.ps1](./launch_best_rtx3070.ps1) now includes `--spec-draft-n-min-adaptive 1`, idle VRAM pre-flight check (`> 750 MiB` warning), `$SrvArgs` rename, and automatic `Env:LLAMA_Q4S_*` cleanup on exit.
 
 ---
 
 ## 7. Workspace Files & Reproducibility
 
-- **One-Click Champion Launcher:** [launch_best_rtx3070.ps1](file:///C:/hackpapers/llamAmpere-bench/launch_best_rtx3070.ps1)
-- **Champion Model File (`6.76 GB`):** `C:\hackpapers\llamAmpere-bench\models\Qwen4-35B-A3B-ATX-EN-Only-K108-v2.gguf`
-- **Phase 0 (Pure ASM Roofline):** [q4_gemv.asm](file:///C:/hackpapers/q4-gemv-asm/q4_gemv.asm) · [bench.c](file:///C:/hackpapers/q4-gemv-asm/bench.c) · [results.txt](file:///C:/hackpapers/q4-gemv-asm/results.txt)
-- **Phase 1 (Unpruned Baseline):** [run_baseline.ps1](file:///C:/hackpapers/llamAmpere-bench/run_baseline.ps1) · [baseline_results.txt](file:///C:/hackpapers/llamAmpere-bench/baseline_results.txt)
-- **Phase 2–4 (Calibration, Pruning, Eval & Comparison):** [calibrate_en.ps1](file:///C:/hackpapers/llamAmpere-bench/prune_en/calibrate_en.ps1) · [prune_gguf.py](file:///C:/hackpapers/llamAmpere-bench/prune_en/prune_gguf.py) · [run_phase4.ps1](file:///C:/hackpapers/llamAmpere-bench/prune_en/run_phase4.ps1) · [eval_report.txt](file:///C:/hackpapers/llamAmpere-bench/prune_en/eval_report.txt) · [compare_models.py](file:///C:/hackpapers/llamAmpere-bench/prune_en/compare_models.py) · [compare_ppl_kld.txt](file:///C:/hackpapers/llamAmpere-bench/prune_en/compare_ppl_kld.txt) · [blind_ab_sheet.md](file:///C:/hackpapers/llamAmpere-bench/prune_en/blind_ab_sheet.md) · [blind_ab_key.json](file:///C:/hackpapers/llamAmpere-bench/prune_en/blind_ab_key.json)
+- **One-Click Champion Launcher:** [launch_best_rtx3070.ps1](./launch_best_rtx3070.ps1)
+- **Champion Model File (`6.76 GB`):** `./models/Qwen4-35B-A3B-ATX-EN-Only-K108-v3.gguf`
+- **Phase 0 (Pure ASM Roofline):** [q4_gemv.asm](./01-asm-roofline/q4_gemv.asm) · [bench.c](./01-asm-roofline/bench.c) · [results.txt](./01-asm-roofline/results.txt)
+- **Phase 1 (Unpruned Baseline):** [run_baseline.ps1](./03-benchmarks/run_baseline.ps1) · [baseline_results.txt](./03-benchmarks/results/baseline_results.txt)
+- **Phase 2–4 (Calibration, Pruning, Eval & Comparison):** [calibrate_en.ps1](./02-expert-pruning/calibrate_en.ps1) · [prune_gguf.py](./02-expert-pruning/prune_gguf.py) · [run_phase4.ps1](./03-benchmarks/run_phase4.ps1) · [eval_report.txt](./03-benchmarks/results/eval_report.txt) · [compare_models.py](./03-benchmarks/compare_models.py) · [compare_ppl_kld.txt](./03-benchmarks/results/phase5_results.txt) · [blind_ab_sheet.md](./03-benchmarks/compare_models.py) · [blind_ab_key.json](./03-benchmarks/compare_models.py)

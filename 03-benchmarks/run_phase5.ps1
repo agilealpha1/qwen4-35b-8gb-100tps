@@ -1,7 +1,7 @@
 # =============================================================================
 # run_phase5.ps1 - Phase 5: v3 prose calibration builds, multi-genre quality harness, like-for-like v0.8.2.2, ctx 16384
 #
-#   cd C:\hackpapers\llamAmpere-bench\prune_en
+#   cd ./02-expert-pruning
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\run_phase5.ps1                         # build + quality + speed  (~75-90 min)
 #   .\run_phase5.ps1 -Stages quality         # only the quality matrix (then quality_report.txt)
@@ -35,7 +35,7 @@ param(
     [int]     $LongCtx   = 16384,
     [int]     $FitTarget = 500,
     [int]     $SpeedTokens = 256,
-    [string]  $Py   = 'C:\hackpapers\Video Projects\tools\windows-production\venv\Scripts\python.exe',
+    [string]  $Py   = 'python',
     [int]     $Port = 8094
 )
 $ErrorActionPreference = 'Stop'

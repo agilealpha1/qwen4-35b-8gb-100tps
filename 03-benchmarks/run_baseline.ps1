@@ -1,7 +1,7 @@
 # =============================================================================
 # run_baseline.ps1 - Phase 1: unpruned llamAmpere baseline for Qwen4-35B-A3B on an 8 GB Ampere laptop GPU
 #
-#   cd C:\hackpapers\llamAmpere-bench
+#   cd .
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\run_baseline.ps1                      # download (resumable) + benchmark -> baseline_results.txt
 #   .\run_baseline.ps1 -SkipDownload        # benchmark only

@@ -1,7 +1,7 @@
 # =============================================================================
 # calibrate_en.ps1 - record which routed experts Qwen4-35B-A3B actually uses on English + code
 #
-#   cd C:\hackpapers\llamAmpere-bench\prune_en
+#   cd ./02-expert-pruning
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\calibrate_en.ps1
 #

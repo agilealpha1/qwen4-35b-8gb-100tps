@@ -1,7 +1,7 @@
 # =============================================================================
 # run_phase4.ps1 - Phase 4 step 1: zero-compile quick wins (llamAmpere v0.8.2.2 + K108-v2)
 #
-#   cd C:\hackpapers\llamAmpere-bench\prune_en
+#   cd ./02-expert-pruning
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\run_phase4.ps1                                   # setup + matrix + eval  (~40 min after the 1.26 GB download)
 #   .\run_phase4.ps1 -Stages matrix                    # only the residency/speed matrix
@@ -26,7 +26,7 @@ param(
     [int]     $FitTarget = 500,
     [int]     $EvalTokens = 2048,
     [int]     $SpeedTokens = 256,
-    [string]  $Py      = 'C:\hackpapers\Video Projects\tools\windows-production\venv\Scripts\python.exe',
+    [string]  $Py      = 'python',
     [int]     $Port    = 8093
 )
 $ErrorActionPreference = 'Stop'

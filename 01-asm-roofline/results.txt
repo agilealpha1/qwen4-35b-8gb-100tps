@@ -25,7 +25,7 @@ Topology : 6 P-cores (+6 SMT siblings), 8 E-cores
   ASM AVX2 all threads       20 thr      8.270 ms/pass    63.40 GB/s   202.87 GFLOP/s
   (every ASM run above matched the scalar result for all 204800 rows)
 
-[tier 3] NVMe direct I/O  C:\hackpapers\q4-gemv-asm\q4_stream.tmp  (524 MB, 4 x 8.2 MB reads in flight)
+[tier 3] NVMe direct I/O  ./01-asm-roofline\q4_stream.tmp  (524 MB, 4 x 8.2 MB reads in flight)
   wrote temp file at 2.66 GB/s (unbuffered, write-through)
   Raw read (no compute)       1 thr    147.398 ms/pass     3.56 GB/s     0.00 GFLOP/s
   Read + ASM AVX2 GEMV        1 thr    148.407 ms/pass     3.53 GB/s    11.30 GFLOP/s

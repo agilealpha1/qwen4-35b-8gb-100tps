@@ -1,7 +1,7 @@
 # =============================================================================
 # run_phase2_bench.ps1 - Phase 2: English-only pruned Qwen4-35B-A3B, 100% resident in 8 GB VRAM
 #
-#   cd C:\hackpapers\llamAmpere-bench\prune_en
+#   cd ./02-expert-pruning
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\run_phase2_bench.ps1                                   # all pruned models found in ..\models
 #   .\run_phase2_bench.ps1 -Models K128 -Ctxs 8192           # one model, one context

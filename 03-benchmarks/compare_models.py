@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(r"C:\hackpapers\llamAmpere-bench")
+ROOT = Path(r".")
 PRUNE_DIR = ROOT / "prune_en"
 MODELS_DIR = ROOT / "models"
 PLE_FILE = MODELS_DIR / "qwen4_ple_iq4_nl.gguf"

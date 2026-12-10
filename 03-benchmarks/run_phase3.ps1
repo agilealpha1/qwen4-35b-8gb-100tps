@@ -1,7 +1,7 @@
 # =============================================================================
 # run_phase3.ps1 - Phase 3: quality vs K / calibration, MTP depth tuning, lossless seeded baseline
 #
-#   cd C:\hackpapers\llamAmpere-bench\prune_en
+#   cd ./02-expert-pruning
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\run_phase3.ps1                                  # all stages: eval, speed, seed  (~45 min)
 #   .\run_phase3.ps1 -Stages eval                     # only the 40-item evaluation
@@ -29,7 +29,7 @@ param(
     [int]     $EvalTokens = 2048,
     [int]     $SpeedTokens = 256,
     [string]  $SeedFile   = 'moe_seed.mcs',
-    [string]  $Py         = 'C:\hackpapers\Video Projects\tools\windows-production\venv\Scripts\python.exe',
+    [string]  $Py         = 'python',
     [int]     $Port       = 8092
 )
 $ErrorActionPreference = 'Stop'
