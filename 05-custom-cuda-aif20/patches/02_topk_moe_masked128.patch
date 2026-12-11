@@ -1,0 +1,209 @@
+diff --git a/ggml/src/ggml-cuda/topk-moe-device.cuh b/ggml/src/ggml-cuda/topk-moe-device.cuh
+index f224c7b..fe75132 100644
+--- a/ggml/src/ggml-cuda/topk-moe-device.cuh
++++ b/ggml/src/ggml-cuda/topk-moe-device.cuh
+@@ -135,7 +135,12 @@ __device__ void group_mask_warp_inplace(float (&vals)[experts_per_thread], const
+ // Everything topk_moe_cuda does for one row after its logits sit in wt (lane threadIdx.x holds experts
+ // threadIdx.x + i*WARP_SIZE): gating, bias, group mask, the top-k argmax rounds, norm and scale. weights and ids point
+ // at the row. Called by one full warp.
+-template <int n_experts, bool has_bias>
++// [sm86-custom] masked = true: the register layout is sized for n_experts (e.g. 128) but only the first n_valid experts
++// exist (64 < n_valid < n_experts, e.g. 108 / 112). Lanes e >= n_valid hold -INFINITY, are excluded from the gating
++// max/sum (exp(-inf) == 0, so softmax sums are bit-identical) and can never win an argmax round or read bias[e].
++// masked = false compiles to exactly the previous code (n_valid unused).
++#define TOPK_MOE_VALID(e) (masked ? ((e) < n_valid) : (n_experts % WARP_SIZE == 0 || (e) < n_experts))
++template <int n_experts, bool has_bias, bool masked = false>
+ static __device__ void topk_moe_row(float (&wt)[(n_experts > WARP_SIZE) ? n_experts / WARP_SIZE : 1],
+                                    float *               weights,
+                                    int32_t *             ids,
+@@ -143,15 +148,17 @@ static __device__ void topk_moe_row(float (&wt)[(n_experts > WARP_SIZE) ? n_expe
+                                    const int             n_expert_used,
+                                    const float           clamp_val,
+                                    const float           scale_val,
+-                                   const topk_moe_config config) {
++                                   const topk_moe_config config,
++                                   const int             n_valid = n_experts) {
+     constexpr int experts_per_thread = (n_experts > WARP_SIZE) ? n_experts / WARP_SIZE : 1;
++    static_assert(!masked || (n_experts % WARP_SIZE == 0), "masked top-k needs a warp-multiple register layout");
+     if (!config.delayed_softmax) {
+         if (config.use_sigmoid) {
+-           sigmoid_warp_inplace<experts_per_thread, false>(wt, n_experts, threadIdx.x);
++           sigmoid_warp_inplace<experts_per_thread, masked>(wt, n_valid, threadIdx.x);
+         } else if (config.use_sqrt_softplus) {
+-           sqrt_softplus_warp_inplace<experts_per_thread, false>(wt, n_experts, threadIdx.x);
++           sqrt_softplus_warp_inplace<experts_per_thread, masked>(wt, n_valid, threadIdx.x);
+         } else {
+-           softmax_warp_inplace<experts_per_thread, false>(wt, n_experts, threadIdx.x);
++           softmax_warp_inplace<experts_per_thread, masked>(wt, n_valid, threadIdx.x);
+         }
+     }
+ 
+@@ -180,7 +187,7 @@ static __device__ void topk_moe_row(float (&wt)[(n_experts > WARP_SIZE) ? n_expe
+         for (int i = 0; i < n_experts; i += WARP_SIZE) {
+             const int expert = i + threadIdx.x;
+             selection_wt[i / WARP_SIZE] =
+-                (n_experts % WARP_SIZE == 0 || expert < n_experts) ? wt[i / WARP_SIZE] + bias[expert] : -INFINITY;
++                TOPK_MOE_VALID(expert) ? wt[i / WARP_SIZE] + bias[expert] : -INFINITY;
+             if (__isnanf(selection_wt[i / WARP_SIZE])) {
+                 selection_wt[i / WARP_SIZE] = -FLT_MAX;
+             }
+@@ -222,7 +229,7 @@ static __device__ void topk_moe_row(float (&wt)[(n_experts > WARP_SIZE) ? n_expe
+ #pragma unroll
+             for (int i = 1; i < experts_per_thread; i++) {
+                 const int expert = threadIdx.x + i * WARP_SIZE;
+-                if ((n_experts % WARP_SIZE == 0 || expert < n_experts) && selection_wt[i] > max_val_s) {
++                if (TOPK_MOE_VALID(expert) && selection_wt[i] > max_val_s) {
+                     max_val    = wt[i];
+                     max_val_s  = selection_wt[i];
+                     max_expert = expert;
+@@ -248,7 +255,7 @@ static __device__ void topk_moe_row(float (&wt)[(n_experts > WARP_SIZE) ? n_expe
+ #pragma unroll
+             for (int i = 1; i < experts_per_thread; i++) {
+                 const int expert = threadIdx.x + i * WARP_SIZE;
+-                if ((n_experts % WARP_SIZE == 0 || expert < n_experts) && wt[i] > max_val) {
++                if (TOPK_MOE_VALID(expert) && wt[i] > max_val) {
+                     max_val    = wt[i];
+                     max_expert = expert;
+                 }
+@@ -317,3 +324,4 @@ static __device__ void topk_moe_row(float (&wt)[(n_experts > WARP_SIZE) ? n_expe
+         }
+     }
+ }
++#undef TOPK_MOE_VALID
+diff --git a/ggml/src/ggml-cuda/topk-moe.cu b/ggml/src/ggml-cuda/topk-moe.cu
+index f854756..42a1236 100644
+--- a/ggml/src/ggml-cuda/topk-moe.cu
++++ b/ggml/src/ggml-cuda/topk-moe.cu
+@@ -3,6 +3,7 @@
+ #include "topk-moe.cuh"
+ #include "topk-moe-device.cuh"
+ 
++#include <atomic>
+ #include <cmath>
+ #include <initializer_list>
+ 
+@@ -63,6 +64,55 @@ __global__ void topk_moe_cuda(const float *         logits,
+     topk_moe_row<n_experts, has_bias>(wt, weights, ids, bias, n_expert_used, clamp_val, scale_val, config);
+ }
+ 
++// [sm86-custom] fused warp top-k for 64 < n_valid < 128 experts (e.g. pruned K108 / K112 Qwen4 MoE): one warp per row,
++// 4 logits per lane in registers laid out as for 128 experts, lanes e >= n_valid masked to -INFINITY, then the same
++// topk_moe_row() as the power-of-2 kernels (warp-shuffle argmax, 0 shared memory beyond the block barrier).
++template <bool has_bias>
++__launch_bounds__(TOPK_MOE_ROWS_PER_BLOCK * WARP_SIZE, 1)
++__global__ void topk_moe_cuda_masked128(const float *         logits,
++                                        float *               weights,
++                                        int32_t *             ids,
++                                        float *               bias,
++                                        const int             n_rows,
++                                        const int             n_valid,
++                                        const int             n_expert_used,
++                                        const float           clamp_val,
++                                        const float           scale_val,
++                                        const topk_moe_config config) {
++    constexpr int n_experts          = 128;
++    constexpr int experts_per_thread = n_experts / WARP_SIZE;
++#if defined(GGML_USE_MUSA)
++    const int row = MIN(blockIdx.x * blockDim.y + threadIdx.y, n_rows - 1);
++#else
++    const int row = blockIdx.x * blockDim.y + threadIdx.y;
++#endif // defined(GGML_USE_MUSA)
++    if (row >= n_rows) {
++        return;
++    }
++
++    logits  += (int64_t) n_valid * row;
++    weights += (int64_t) n_expert_used * row;
++    ids     += (int64_t) n_valid * row;
++
++    float wt[experts_per_thread];
++
++    ggml_cuda_pdl_sync();
++#pragma unroll
++    for (int i = 0; i < experts_per_thread; i++) {
++        const int expert = i * WARP_SIZE + threadIdx.x;
++        wt[i] = expert < n_valid ? logits[expert] : -INFINITY;
++    }
++
++    // Weights and IDs can alias logits, so wait until every row in the block reads its logits.
++    __syncthreads();
++
++    topk_moe_row<n_experts, has_bias, true>(wt, weights, ids, bias, n_expert_used, clamp_val, scale_val, config, n_valid);
++}
++
++static bool topk_moe_masked128_ok(const int n_expert) {
++    return n_expert > 64 && n_expert < 128;
++}
++
+ template<bool has_bias>
+ static void launch_topk_moe_cuda(ggml_backend_cuda_context & ctx,
+                                  const float *               logits,
+@@ -141,6 +191,17 @@ static void launch_topk_moe_cuda(ggml_backend_cuda_context & ctx,
+                 logits, weights, ids, bias, n_rows, n_expert_used, clamp_val, scale_val, config);
+             break;
+         default:
++            if (topk_moe_masked128_ok(n_expert)) {
++                GGML_ASSERT(config.n_groups == 0 && "masked top-k: expert groups need a power-of-2 expert count");
++                static std::atomic<bool> logged{false};
++                if (!logged.exchange(true)) {
++                    GGML_LOG_WARN("[sm86-custom] fused topk_moe_cuda_masked128 active: n_expert=%d, n_expert_used=%d\n",
++                        n_expert, n_expert_used);
++                }
++                ggml_cuda_kernel_launch(topk_moe_cuda_masked128<has_bias>, launch_params,
++                    logits, weights, ids, bias, n_rows, n_expert, n_expert_used, clamp_val, scale_val, config);
++                break;
++            }
+             GGML_ASSERT(false && "fatal error");
+     }
+ }
+@@ -204,7 +265,11 @@ bool ggml_cuda_should_use_topk_moe(const ggml_tensor * gating_op,
+     // must match an instantiation of launch_topk_moe_cuda: a power of 2 up to 512,
+     // or one of the non-power-of-2 expert counts of supported models
+     const int n_expert = ids->nb[1] / ids->nb[0];
+-    if (((n_expert & (n_expert - 1)) != 0 || n_expert > 512) && n_expert != 288 && n_expert != 384 && n_expert != 576) {
++    // [sm86-custom] plus 64 < n_expert < 128 through the masked 128-lane kernel (pruned K108 / K112 experts)
++    // GGML_CUDA_TOPK_MASKED=0 turns the masked path off (A/B against the unfused softmax/argsort/get_rows chain)
++    static const bool masked_on = [] { const char * e = getenv("GGML_CUDA_TOPK_MASKED"); return !(e && e[0] == '0'); }();
++    if (((n_expert & (n_expert - 1)) != 0 || n_expert > 512) && n_expert != 288 && n_expert != 384 && n_expert != 576 &&
++            !(masked_on && topk_moe_masked128_ok(n_expert))) {
+         return false;
+     }
+ 
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index ec00388..d36cf01 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -63,6 +63,19 @@
+ #include <vector>
+ #include <unordered_map>
+ 
++#if defined(_WIN32)
++// [sm86-custom] MSVC has no POSIX setenv/unsetenv; _putenv_s updates the CRT environment getenv() reads
++static int setenv(const char * name, const char * value, int overwrite) {
++    if (!overwrite && std::getenv(name) != nullptr) {
++        return 0;
++    }
++    return _putenv_s(name, value);
++}
++static int unsetenv(const char * name) {
++    return _putenv_s(name, "");
++}
++#endif
++
+ #ifdef __EMSCRIPTEN__
+ #   define N_THREADS 1
+ #else
+@@ -44345,6 +44358,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+                     test_cases.emplace_back(new test_topk_moe({32, 22, 1, 1}, 8, with_norm, bias_probs, gate, scale_w));
+                     test_cases.emplace_back(new test_topk_moe({40, 22, 1, 1}, 8, with_norm, bias_probs, gate, scale_w));
+                     test_cases.emplace_back(new test_topk_moe({71, 22, 1, 1}, 8, with_norm, bias_probs, gate, scale_w));
++                    // [sm86-custom] masked 128-lane kernel: pruned Qwen4 K108 / K112, decode (1 row), MTP verify (3) and prefill
++                    for (int64_t ne_exp : {65, 96, 108, 112, 127}) {
++                        for (int64_t rows : {1, 3, 22}) {
++                            test_cases.emplace_back(new test_topk_moe({ne_exp, rows, 1, 1}, 8, with_norm, bias_probs, gate, scale_w));
++                        }
++                    }
++                    test_cases.emplace_back(new test_topk_moe({108, 4, 1, 1}, 108, with_norm, bias_probs, gate, scale_w));
+                     test_cases.emplace_back(new test_topk_moe({128, 1, 1, 1}, 128, with_norm, bias_probs, gate, scale_w));
+                     test_cases.emplace_back(new test_topk_moe({129, 1, 1, 1}, 128, with_norm, bias_probs, gate, scale_w));
+                     test_cases.emplace_back(new test_topk_moe({160, 4, 1, 1}, 160, with_norm, bias_probs, gate, scale_w));

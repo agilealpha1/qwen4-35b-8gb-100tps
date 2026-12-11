@@ -1,53 +1,71 @@
 model            total        numbers  word problems    age puzzles         python
 unpruned        40/40       12/12          10/10           6/6           12/12    
+K104-v2         31/40        9/12           8/10           6/6            8/12    
 K108-v2         37/40       11/12           9/10           6/6           11/12    
 K108-v3         34/40       12/12           8/10           6/6            8/12    
+K108-v3_sm86    34/40       11/12           8/10           6/6            9/12    
+K108-v3_top6    26/40       11/12           8/10           6/6            1/12    
+K112            13/40        3/12           0/10           0/6           10/12    
+K112-AIF20h     34/40       11/12           9/10           5/6            9/12    
 K112-v2         36/40       11/12           9/10           6/6           10/12    
+K112-v2_v0822   33/40       11/12           9/10           6/6            7/12    
 K112-v3         34/40       12/12           8/10           6/6            8/12    
+K116-AIF20h     36/40       11/12           8/10           6/6           11/12    
+K120-AIF20      32/40       11/12           9/10           5/6            7/12    
+K96             13/40        3/12           0/10           0/6           10/12    
 
-per item (+ pass, - fail):  unpruned K108-v2 K108-v3 K112-v2 K112-v3
-  n01      +        +       +       +       +   
-  n02      +        +       +       +       +   
-  n03      +        +       +       +       +   
-  n04      +        +       +       +       +   
-  n05      +        -       +       -       +   
-  n06      +        +       +       +       +   
-  n07      +        +       +       +       +   
-  n08      +        +       +       +       +   
-  n09      +        +       +       +       +   
-  n10      +        +       +       +       +   
-  n11      +        +       +       +       +   
-  n12      +        +       +       +       +   
-  w01      +        +       +       +       +   
-  w02      +        +       -       +       +   
-  w03      +        +       +       +       +   
-  w04      +        +       +       +       +   
-  w05      +        -       -       -       -   
-  w06      +        +       +       +       +   
-  w07      +        +       +       +       -   
-  w08      +        +       +       +       +   
-  w09      +        +       +       +       +   
-  w10      +        +       +       +       +   
-  a01      +        +       +       +       +   
-  a02      +        +       +       +       +   
-  a03      +        +       +       +       +   
-  a04      +        +       +       +       +   
-  a05      +        +       +       +       +   
-  a06      +        +       +       +       +   
-  p01      +        +       -       +       -   
-  p02      +        +       +       +       +   
-  p03      +        +       +       +       +   
-  p04      +        +       -       +       -   
-  p05      +        +       +       +       +   
-  p06      +        -       -       +       +   
-  p07      +        +       +       +       +   
-  p08      +        +       +       -       -   
-  p09      +        +       +       +       -   
-  p10      +        +       -       -       +   
-  p11      +        +       +       +       +   
-  p12      +        +       +       +       +   
+per item (+ pass, - fail):  unpruned K104-v2 K108-v2 K108-v3 K108-v3_sm86 K108-v3_top6 K112 K112-AIF20h K112-v2 K112-v2_v0822 K112-v3 K116-AIF20h K120-AIF20 K96
+  n01      +        +       +       +         +            +        +        +         +          +          +         +          +       + 
+  n02      +        +       +       +         +            +        +        +         +          +          +         +          +       + 
+  n03      +        -       +       +         +            +        -        +         +          +          +         +          +       - 
+  n04      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n05      +        -       -       +         +            -        -        +         -          -          +         +          +       - 
+  n06      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n07      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n08      +        -       +       +         -            +        -        -         +          +          +         -          -       - 
+  n09      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n10      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n11      +        +       +       +         +            +        +        +         +          +          +         +          +       + 
+  n12      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w01      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w02      +        +       +       -         -            +        -        +         +          +          +         -          +       - 
+  w03      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w04      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w05      +        -       -       -         -            -        -        -         -          -          -         -          -       - 
+  w06      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w07      +        -       +       +         +            -        -        +         +          +          -         +          +       - 
+  w08      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w09      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w10      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a01      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a02      +        +       +       +         +            +        -        -         +          +          +         +          +       - 
+  a03      +        +       +       +         +            +        -        +         +          +          +         +          -       - 
+  a04      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a05      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a06      +        +       +       +         +            +        -        +         +          +          +         +          +       - 
+  p01      +        +       +       -         -            +        -        -         +          -          -         +          -       - 
+  p02      +        -       +       +         -            -        +        +         +          +          +         +          -       + 
+  p03      +        -       +       +         +            -        +        -         +          +          +         +          -       + 
+  p04      +        +       +       -         -            -        +        +         +          -          -         +          +       + 
+  p05      +        +       +       +         +            -        +        +         +          +          +         +          +       + 
+  p06      +        +       -       -         +            -        +        -         +          +          +         -          -       - 
+  p07      +        +       +       +         +            -        +        +         +          +          +         +          +       + 
+  p08      +        +       +       +         +            -        +        +         -          +          -         +          +       + 
+  p09      +        -       +       +         +            -        +        +         +          +          -         +          -       + 
+  p10      +        -       +       -         +            -        -        +         -          -          +         +          +       + 
+  p11      +        +       +       +         +            -        +        +         +          -          +         +          +       + 
+  p12      +        +       +       +         +            -        +        +         +          -          +         +          +       + 
 
 failures:
+  K104-v2        n03: 3156
+  K104-v2        n05: 2
+  K104-v2        n08: 16916
+  K104-v2        w05: 61
+  K104-v2        w07: 273
+  K104-v2        p02: NameError: name 'copening_to_opening' is not defined. Did you mean: 'closing_to_
+  K104-v2        p03: SyntaxError: invalid syntax
+  K104-v2        p09: NameError: name 'second_largest' is not defined. Did you mean: 'second_llargest'
+  K104-v2        p10: AssertionError
   K108-v2        n05: 2
   K108-v2        w05: 51
   K108-v2        p06: AssertionError
@@ -57,13 +75,101 @@ failures:
   K108-v3        p04: empty answer (finish=stop, 642 tokens)
   K108-v3        p06: NameError: name 'flflatten' is not defined. Did you mean: 'flatten'?
   K108-v3        p10: timeout
+  K108-v3_sm86   n08: 16024
+  K108-v3_sm86   w02: 691
+  K108-v3_sm86   w05: 61
+  K108-v3_sm86   p01: AssertionError
+  K108-v3_sm86   p02: SyntaxError: unterminated string literal (detected at line 2)
+  K108-v3_sm86   p04: empty answer (finish=stop, 737 tokens)
+  K108-v3_top6   n05: 2
+  K108-v3_top6   w05: 60
+  K108-v3_top6   w07: 273
+  K112           n03: empty answer (finish=stop, 417 tokens)
+  K112           n04: 88
+  K112           n05: empty answer (finish=stop, 675 tokens)
+  K112           n06: 205
+  K112           n07: 56
+  K112           n08: empty answer (finish=stop, 584 tokens)
+  K112           n09: empty answer (finish=stop, 482 tokens)
+  K112           n10: 1000
+  K112           n12: empty answer (finish=stop, 505 tokens)
+  K112           w01: empty answer (finish=stop, 400 tokens)
+  K112           w02: empty answer (finish=stop, 963 tokens)
+  K112           w03: empty answer (finish=stop, 604 tokens)
+  K112           w04: empty answer (finish=stop, 754 tokens)
+  K112           w05: empty answer (finish=stop, 485 tokens)
+  K112           w06: empty answer (finish=stop, 1028 tokens)
+  K112           w07: 12
+  K112           w08: 1.5
+  K112           w09: empty answer (finish=stop, 792 tokens)
+  K112           w10: 90
+  K112           a01: empty answer (finish=stop, 814 tokens)
+  K112           a02: empty answer (finish=stop, 630 tokens)
+  K112           a03: 2
+  K112           a04: 22
+  K112           a05: 30
+  K112           a06: empty answer (finish=stop, 1137 tokens)
+  K112           p01: no code block
+  K112           p10: AssertionError
+  K112-AIF20h    n08: 16012
+  K112-AIF20h    w05: 60
+  K112-AIF20h    a02: 32
+  K112-AIF20h    p01: NameError: name 'ppair' is not defined. Did you mean: 'pair'?
+  K112-AIF20h    p03: AssertionError
+  K112-AIF20h    p06: AssertionError
   K112-v2        n05: 2
   K112-v2        w05: 51
   K112-v2        p08: NameError: name 'groupby' is not defined
   K112-v2        p10: AssertionError
+  K112-v2_v0822  n05: 2
+  K112-v2_v0822  w05: 51
+  K112-v2_v0822  p01: empty answer (finish=stop, 781 tokens)
+  K112-v2_v0822  p04: AttributeError: type object 'str' has no attribute 'maketrain'. Did you mean: 'm
+  K112-v2_v0822  p10: AssertionError
+  K112-v2_v0822  p11: SyntaxError: 'return' outside function
+  K112-v2_v0822  p12: SyntaxError: invalid syntax
   K112-v3        w05: 61
   K112-v3        w07: 273
   K112-v3        p01: AssertionError
   K112-v3        p04: SyntaxError: invalid syntax
   K112-v3        p08: SyntaxError: invalid syntax
   K112-v3        p09: AssertionError
+  K116-AIF20h    n08: 16924
+  K116-AIF20h    w02: 630
+  K116-AIF20h    w05: 60
+  K116-AIF20h    p06: NameError: name 'flflatten' is not defined. Did you mean: 'flatten'?
+  K120-AIF20     n08: 16252
+  K120-AIF20     w05: 51
+  K120-AIF20     a03: empty answer (finish=stop, 1200 tokens)
+  K120-AIF20     p01: empty answer (finish=stop, 1212 tokens)
+  K120-AIF20     p02: SyntaxError: invalid syntax
+  K120-AIF20     p03: SyntaxError: invalid syntax
+  K120-AIF20     p06: AssertionError
+  K120-AIF20     p09: empty answer (finish=stop, 1300 tokens)
+  K96            n03: empty answer (finish=stop, 433 tokens)
+  K96            n04: 848
+  K96            n05: empty answer (finish=stop, 562 tokens)
+  K96            n06: empty answer (finish=stop, 580 tokens)
+  K96            n07: empty answer (finish=stop, 530 tokens)
+  K96            n08: empty answer (finish=stop, 581 tokens)
+  K96            n09: empty answer (finish=stop, 435 tokens)
+  K96            n10: empty answer (finish=stop, 419 tokens)
+  K96            n12: 400
+  K96            w01: empty answer (finish=stop, 414 tokens)
+  K96            w02: empty answer (finish=stop, 558 tokens)
+  K96            w03: empty answer (finish=stop, 467 tokens)
+  K96            w04: 10
+  K96            w05: empty answer (finish=stop, 557 tokens)
+  K96            w06: empty answer (finish=stop, 506 tokens)
+  K96            w07: 6.55
+  K96            w08: 3
+  K96            w09: empty answer (finish=stop, 1053 tokens)
+  K96            w10: empty answer (finish=stop, 775 tokens)
+  K96            a01: empty answer (finish=stop, 475 tokens)
+  K96            a02: empty answer (finish=stop, 682 tokens)
+  K96            a03: empty answer (finish=stop, 808 tokens)
+  K96            a04: empty answer (finish=stop, 712 tokens)
+  K96            a05: empty answer (finish=stop, 592 tokens)
+  K96            a06: empty answer (finish=stop, 1099 tokens)
+  K96            p01: AssertionError
+  K96            p06: SyntaxError: invalid syntax

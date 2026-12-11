@@ -178,10 +178,34 @@ Pre-warming `llamAmpere`'s VRAM expert cache at startup with 4,010 hot experts f
 
 ---
 
-## 7. Workspace Files & Reproducibility
+## 7. Stage 0–2: Custom `sm_86` CUDA Build & Hybrid 2.25 bpw `AIF20` Frontier (`2026-12-10` – `2026-12-11`)
 
-- **One-Click Champion Launcher:** [launch_best_rtx3070.ps1](./launch_best_rtx3070.ps1)
-- **Champion Model File (`6.76 GB`):** `./models/Qwen4-35B-A3B-ATX-EN-Only-K108-v3.gguf`
+Building directly on `JakeATX/llamAmpere` commit `3cd81237` (v0.8.2.2, CUDA 12.9, `sm_86`-only), we developed and verified three clean patches in [`05-custom-cuda-aif20/patches/`](./05-custom-cuda-aif20/patches/):
+
+1. **Stage 0 (`01_vram_floor.patch`)**: Removes the hardcoded 800 MiB display VRAM reserve floor (`-fitt 300`), enabling 100% GPU residency for `K108-v3` at **`ctx 16384`** (`108.17 tok/s`) and `K112-v3` at `ctx 8192` (`105.28 tok/s`).
+2. **Stage 1 (`02_topk_moe_masked128.patch`)**: Fused CUDA Top-K MoE router kernel (`topk_moe_cuda_masked128`) for non-power-of-two pruned expert counts (`K=108/112/116/120`), delivering a verified **+7.3% decode speedup** on `K108-v3 c8192` (`101.77 → 109.18 tok/s`, same binary A/B), **+6.6%** on `c16384`, and **+4.8%** on `K112-v3`.
+3. **Stage 2 (`03_aif20.patch`, 21 files, +611 lines)**: Brand-new **2.25 bpw** MoE expert format (`GGML_TYPE_AIF20 = 157`): `144 B / 512 weights` (`dp4a`-aligned 2-bit codes + `16 × 6-bit` sub-scales + `fp16 d` + 16 `__constant__` non-uniform 4-level codebooks expanded via `prmt.b32 → dp4a`). Passed CPU ref (`5.7e-9`), `test-backend-ops` (`17/17`), and `ptxas` (`44–56` regs, `0` spill, `0` smem).
+
+### Hybrid Layer Sensitivity Sweep & Pareto Frontier (≤ `6.76 GB` Size Budget)
+
+Sweeping 6 layers of `AIF20` at a time on `K112-v3` (baseline EN PPL `7.538`) showed middle layers (`blk.16–28`) are ~3× more quantization-tolerant than early (`blk.4–9`) or late (`blk.34–39`) layers:
+- `blk.22–27`: `+0.148` · `blk.16–21`: `+0.166` · `blk.28–33`: `+0.226` · `blk.10–15`: `+0.436` · `blk.4–9`: `+0.516` · `blk.34–39`: `+0.529`.
+
+| Model | AIF20 Layers | File Size | Stage 2 Decode (5-rd med) | 20-Prompt Greedy | 1.8K Prefill (TTFT) | EN PPL | Code PPL | 40-Item Eval |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `K108-v3` (`sm86`) | 0 | `6.76 GB` | `109.6–112.2 tok/s` | — | — | `8.039` | `1.390` | `34/40` |
+| **`K112-AIF20h`** | **13 (`blk.16–28`)** | **`6.75 GB`** | **`110.41 tok/s`** | **`115.06 tok/s`** | **`1,300.6 tok/s` (`1.38 s`)** | **`7.907`** | **`1.422`** | `34/40` |
+| **`K116-AIF20h`** | **24 (`blk.10–33`)** | **`6.75 GB`** | **`115.22 tok/s`** | **`120.28 tok/s`** | `1,025.0 tok/s` (`1.75 s`) | `8.416` | `1.453` | **`36/40`** |
+| `K120-AIF20` | 36 (`blk.4–39`) | `6.73 GB` | `119.21 tok/s` | — | — | `9.240` | `1.493` | `32/40` |
+
+**Boundary conclusion:** Under the `6.76 GB` size budget, 2.25 bpw 4-level scalar quantization (`AIF20`) forms a clean Pareto frontier—clearing `>115 tok/s` requires ≥24 AIF20 layers (`K116-AIF20h`), while holding `EN PPL < 8.08` caps AIF20 at ~13 middle layers (`K112-AIF20h`, `7.907`). Because `AIF20` falls back to dequant→cuBLAS F16 during prefill (no MMQ path), `K112-AIF20h` is also **+26.9% faster on 1.8K-token prefill** (`1,300.6` vs `1,025.0 tok/s`), making it the recommended daily driver.
+
+---
+
+## 8. Workspace Files & Reproducibility
+
+- **One-Click Multi-Mode Launcher:** [launch_best_rtx3070.ps1](./launch_best_rtx3070.ps1)
+- **Recommended Models (`≤ 6.76 GB`):** `K112-AIF20h` (quality + prefill) · `K116-AIF20h` (speed) · `K108-v3` (stock `v0.8.2.2`)
 - **Phase 0 (Pure ASM Roofline):** [q4_gemv.asm](./01-asm-roofline/q4_gemv.asm) · [bench.c](./01-asm-roofline/bench.c) · [results.txt](./01-asm-roofline/results.txt)
-- **Phase 1 (Unpruned Baseline):** [run_baseline.ps1](./03-benchmarks/run_baseline.ps1) · [baseline_results.txt](./03-benchmarks/results/baseline_results.txt)
-- **Phase 2–4 (Calibration, Pruning, Eval & Comparison):** [calibrate_en.ps1](./02-expert-pruning/calibrate_en.ps1) · [prune_gguf.py](./02-expert-pruning/prune_gguf.py) · [run_phase4.ps1](./03-benchmarks/run_phase4.ps1) · [eval_report.txt](./03-benchmarks/results/eval_report.txt) · [compare_models.py](./03-benchmarks/compare_models.py) · [compare_ppl_kld.txt](./03-benchmarks/results/phase5_results.txt) · [blind_ab_sheet.md](./03-benchmarks/compare_models.py) · [blind_ab_key.json](./03-benchmarks/compare_models.py)
+- **Phase 1–5 (Calibration, Pruning & Benchmarks):** [calibrate_en.ps1](./02-expert-pruning/calibrate_en.ps1) · [prune_gguf.py](./02-expert-pruning/prune_gguf.py) · [quality_report.txt](./03-benchmarks/results/quality_report.txt) · [eval_report.txt](./03-benchmarks/results/eval_report.txt) · [bench_aif20h_compare.py](./03-benchmarks/bench_aif20h_compare.py)
+- **Stage 0–2 (Custom `sm_86` CUDA & AIF20):** [05-custom-cuda-aif20/README.md](./05-custom-cuda-aif20/README.md) · [stage2_report.txt](./05-custom-cuda-aif20/results/stage2_report.txt) · [K112_vs_K116_AIF20h_report.md](./05-custom-cuda-aif20/results/K112_vs_K116_AIF20h_report.md)

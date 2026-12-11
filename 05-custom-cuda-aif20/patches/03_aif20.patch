@@ -1,0 +1,949 @@
+diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
+index 211ad57..4a14546 100644
+--- a/ggml/include/ggml.h
++++ b/ggml/include/ggml.h
+@@ -338,7 +338,8 @@ extern "C" {
+         // AIF25_V3 (IH3-4b, zero-SMEM zero-table packed 4-way SIMD Irwin-Hall 2.5-bit):
+         GGML_TYPE_AIF25_V3     = 155, // SPAN=256 (H256), 1,312 B per 16x256 slab (82 B/row, 2.5625 bpw), K % 256 == 0
+         GGML_TYPE_AIF25_V3_128 = 156, // SPAN=128 (H128),   672 B per 16x128 slab (42 B/row, 2.6250 bpw), K % 128 == 0
+-        GGML_TYPE_COUNT        = 157,
++        GGML_TYPE_AIF20        = 157, // [sm86-custom] 512-weight block, 144 B (2.25 bpw), 16x6-bit sub-scales + per-block int8 codebook id
++        GGML_TYPE_COUNT        = 158,
+     };
+ 
+     // [TAG_GGML_PREC]
+diff --git a/ggml/src/ggml-common.h b/ggml/src/ggml-common.h
+index ebc88f2..beab982 100644
+--- a/ggml/src/ggml-common.h
++++ b/ggml/src/ggml-common.h
+@@ -89,6 +89,16 @@ typedef sycl::half2 ggml_half2;
+ #define QK_K 256
+ #define K_SCALE_SIZE 12
+ 
++// [sm86-custom] AIF20: 512-weight block, 2.25 bpw (see block_aif20)
++#define QK_AIF20     512
++#define AIF20_NSUB   16   // 32-weight sub-blocks per block
++#define AIF20_NLUT   16   // codebooks in aif20_lut
++#ifndef AIF20_LUT_INIT
++#define AIF20_LUT_INIT \
++    0x7f19e781u, 0x7f20e081u, 0x7f26da81u, 0x7f2bd581u, 0x7f30d081u, 0x7f35cb81u, 0x7f3cc481u, 0x7f43bd81u, \
++    0x7f28eca6u, 0x7f23e29cu, 0x7f2df6b5u, 0x7f19d892u, 0x5a14d881u, 0x641edd81u, 0x4b0ad381u, 0x6e28e781u,
++#endif
++
+ #if defined(GGML_COMMON_DECL_CUDA) || defined(GGML_COMMON_DECL_HIP) || defined(GGML_COMMON_DECL_SYCL)
+ // QR = QK / number of values before dequantization
+ // QI = number of 32 bit integers before dequantization
+@@ -174,6 +184,10 @@ typedef sycl::half2 ggml_half2;
+ #define QI3_S (QK_K / (4*QR3_S))
+ #define QR3_S 4
+ 
++// [sm86-custom] QI = 32 ints of codes per block; with VDR 2 one mmvq thread takes one 32-weight sub-block
++#define QI_AIF20 (QK_AIF20 / (4*QR_AIF20))
++#define QR_AIF20 4
++
+ #endif // GGML_COMMON_DECL_CUDA || GGML_COMMON_DECL_HIP
+ 
+ #ifdef _MSC_VER
+@@ -551,6 +565,23 @@ typedef struct {
+ } block_iq2_xxs;
+ static_assert(sizeof(block_iq2_xxs) == sizeof(ggml_half) + QK_K/8*sizeof(uint16_t), "wrong iq2_xxs block size/padding");
+ 
++// [sm86-custom] AIF20: 2.25 bpw MoE expert weights, 512 weights in 144 bytes (9 x 16 B, uint4-aligned).
++// w[i] = d * sc[i/32] * aif20_lut[lut].byte[code(i)]   (codebook levels are int8, outer level |127|)
++// qs : 32 little-endian u32 words; word k holds weights 16k..16k+15 with bits [8b+2s+1 : 8b+2s] = code of weight
++//      16k + 4s + b. So (word >> 2s) & 0x03030303 is the codes of 4 CONTIGUOUS weights 16k+4s..16k+4s+3, one per byte,
++//      in the same order as the 4 int8 of int (4k+s) of the matching block_q8_1 (dp4a-aligned, not strided).
++// scales: 16 unsigned 6-bit sub-scales: low nibble of sub j in scales[j/2] >> 4*(j&1), high 2 bits in
++//      scales[8 + j/4] >> 2*(j&3).
++// lut : index of the 4-level int8 codebook (aif20_lut) chosen for this block; pad keeps 144 B.
++typedef struct {
++    uint8_t   qs[QK_AIF20/4];
++    uint8_t   scales[12];
++    ggml_half d;
++    uint8_t   lut;
++    uint8_t   pad;
++} block_aif20;
++static_assert(sizeof(block_aif20) == 144, "wrong aif20 block size/padding");
++
+ // 2.3125 bpw quants
+ typedef struct {
+     ggml_half d;
+@@ -1299,6 +1330,18 @@ GGML_TABLE_BEGIN(int8_t, kvalues_fp4, 16)
+ GGML_TABLE_END()
+ #define kvalues_mxfp4 kvalues_fp4
+ 
++// [sm86-custom] AIF20 codebooks: 4 ascending int8 levels packed little-endian (byte c = level of code c), so a CUDA
++// __byte_perm(lut, 0, selector) expands 4 two-bit codes into 4 int8 for __dp4a. 0-7 symmetric {-127,-r,r,127};
++// 8-11 positive-heavy; 12-15 their negative-heavy mirrors.
++#ifndef AIF20_LUT_INIT
++#define AIF20_LUT_INIT \
++    0x7f19e781u, 0x7f20e081u, 0x7f26da81u, 0x7f2bd581u, 0x7f30d081u, 0x7f35cb81u, 0x7f3cc481u, 0x7f43bd81u, \
++    0x7f28eca6u, 0x7f23e29cu, 0x7f2df6b5u, 0x7f19d892u, 0x5a14d881u, 0x641edd81u, 0x4b0ad381u, 0x6e28e781u,
++#endif
++GGML_TABLE_BEGIN(uint32_t, aif20_lut, 16)
++    AIF20_LUT_INIT
++GGML_TABLE_END()
++
+ #define NGRID_IQ1S 2048
+ #define IQ1S_DELTA 0.125f
+ #define IQ1M_DELTA 0.125f
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index 21ff384..59ea5ab 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -605,6 +605,12 @@ static const struct ggml_type_traits_cpu type_traits_cpu[GGML_TYPE_COUNT] = {
+         .nrows                    = 1,
+ #endif
+     },
++    [GGML_TYPE_AIF20] = {
++        .from_float               = NULL,
++        .vec_dot                  = ggml_vec_dot_aif20_q8_0,
++        .vec_dot_type             = GGML_TYPE_Q8_0,
++        .nrows                    = 1,
++    },
+     [GGML_TYPE_IQ2_XXS] = {
+         .from_float               = NULL,
+         .vec_dot                  = ggml_vec_dot_iq2_xxs_q8_K,
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.cpp b/ggml/src/ggml-cpu/ggml-cpu.cpp
+index e6bcb06..bd1f758 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.cpp
++++ b/ggml/src/ggml-cpu/ggml-cpu.cpp
+@@ -477,7 +477,8 @@ static bool ggml_backend_cpu_device_supports_op(ggml_backend_dev_t dev, const st
+                 op->type != GGML_TYPE_IQ2_XS  &&
+                 op->type != GGML_TYPE_IQ2_S   &&
+                 op->type != GGML_TYPE_IQ1_S   &&
+-                op->type != GGML_TYPE_IQ1_M; // missing type_traits.from_float
++                op->type != GGML_TYPE_IQ1_M   &&
++                op->type != GGML_TYPE_AIF20; // missing type_traits.from_float
+         case GGML_OP_QSA_POOL_UPDATE:
+             return op->src[0] != nullptr && op->src[5] != nullptr &&
+                    (op->src[0]->type == GGML_TYPE_F16 || op->src[0]->type == GGML_TYPE_Q8_0) &&
+diff --git a/ggml/src/ggml-cpu/quants.c b/ggml/src/ggml-cpu/quants.c
+index 97245c4..c45df28 100644
+--- a/ggml/src/ggml-cpu/quants.c
++++ b/ggml/src/ggml-cpu/quants.c
+@@ -1519,3 +1519,36 @@ void quantize_row_iq4_xs(const float * GGML_RESTRICT x, void * GGML_RESTRICT y,
+     assert(k % QK_K == 0);
+     quantize_iq4_xs(x, y, 1, k, NULL);
+ }
++
++// [sm86-custom] AIF20 . Q8_0 (scalar reference; MoE experts run on CUDA, this keeps CPU fallback/tests correct)
++void ggml_vec_dot_aif20_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
++    assert(nrc == 1);
++    assert(n % QK_AIF20 == 0);
++    UNUSED(nrc); UNUSED(bx); UNUSED(by); UNUSED(bs);
++    const block_aif20 * GGML_RESTRICT x = (const block_aif20 *) vx;
++    const block_q8_0  * GGML_RESTRICT y = (const block_q8_0  *) vy;
++    const int nb = n / QK_AIF20;
++    float sumf = 0.0f;
++    for (int ib = 0; ib < nb; ++ib) {
++        const block_aif20 * b = x + ib;
++        const uint32_t lut = aif20_lut[b->lut < AIF20_NLUT ? b->lut : 0];
++        int8_t L[4];
++        for (int c = 0; c < 4; ++c) {
++            L[c] = (int8_t)((lut >> (8*c)) & 0xFF);
++        }
++        float bsum = 0.0f;
++        for (int j = 0; j < AIF20_NSUB; ++j) {
++            const block_q8_0 * q = y + ib*AIF20_NSUB + j;
++            const int sc = ((b->scales[j >> 1] >> (4*(j & 1))) & 0xF) | (((b->scales[8 + (j >> 2)] >> (2*(j & 3))) & 0x3) << 4);
++            int isum = 0;
++            for (int t = 0; t < 32; ++t) {
++                const int i = 32*j + t;
++                const int code = (b->qs[4*(i >> 4) + (i & 3)] >> (2*((i >> 2) & 3))) & 3;
++                isum += L[code] * q->qs[t];
++            }
++            bsum += (float) sc * GGML_CPU_FP16_TO_FP32(q->d) * (float) isum;
++        }
++        sumf += GGML_CPU_FP16_TO_FP32(b->d) * bsum;
++    }
++    *s = sumf;
++}
+diff --git a/ggml/src/ggml-cpu/quants.h b/ggml/src/ggml-cpu/quants.h
+index 2e63e9d..24cdb94 100644
+--- a/ggml/src/ggml-cpu/quants.h
++++ b/ggml/src/ggml-cpu/quants.h
+@@ -73,6 +73,7 @@ void ggml_vec_dot_tq1_0_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const vo
+ void ggml_vec_dot_tq2_0_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc);
+ 
+ void ggml_vec_dot_iq2_xxs_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc);
++void ggml_vec_dot_aif20_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc); // [sm86-custom]
+ void ggml_vec_dot_iq2_xs_q8_K (int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc);
+ void ggml_vec_dot_iq2_s_q8_K  (int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc);
+ void ggml_vec_dot_iq3_xxs_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc);
+diff --git a/ggml/src/ggml-cuda/common.cuh b/ggml/src/ggml-cuda/common.cuh
+index 78e78a3..c299820 100644
+--- a/ggml/src/ggml-cuda/common.cuh
++++ b/ggml/src/ggml-cuda/common.cuh
+@@ -1276,6 +1276,14 @@ struct ggml_cuda_type_traits<GGML_TYPE_Q6_K> {
+     static constexpr int bs = sizeof(block_q6_K);
+ };
+ 
++template<>
++struct ggml_cuda_type_traits<GGML_TYPE_AIF20> {
++    static constexpr int qk = QK_AIF20;
++    static constexpr int qr = QR_AIF20;
++    static constexpr int qi = QI_AIF20;
++    static constexpr int bs = sizeof(block_aif20);
++};
++
+ template<>
+ struct ggml_cuda_type_traits<GGML_TYPE_IQ2_XXS> {
+     static constexpr int qk = QK_K;
+diff --git a/ggml/src/ggml-cuda/convert.cu b/ggml/src/ggml-cuda/convert.cu
+index 1f492dc..15ce708 100644
+--- a/ggml/src/ggml-cuda/convert.cu
++++ b/ggml/src/ggml-cuda/convert.cu
+@@ -627,6 +627,32 @@ static void dequantize_row_q8_cr_cuda(const void * vx, dst_t * y, const int64_t
+     dequantize_block_cr<QK8_0, QR8_0, dequantize_q8_0><<<nb, 128, 0, stream>>>(vx, y);
+ }
+ 
++// [sm86-custom] AIF20 dequant (prefill cuBLAS path): 128 threads per 512-weight block, 4 contiguous weights each.
++template<typename dst_t>
++static __global__ void dequantize_block_aif20(const void * __restrict__ vx, dst_t * __restrict__ yy) {
++    const int64_t ib  = blockIdx.x;
++    const int     tid = threadIdx.x;                  // weights 4*tid .. 4*tid+3
++    const block_aif20 * b = (const block_aif20 *) vx + ib;
++    const int j = tid >> 3;                           // 32-weight sub-block
++    const int sc = ((b->scales[j >> 1] >> (4*(j & 1))) & 0xF) | (((b->scales[8 + (j >> 2)] >> (2*(j & 3))) & 0x3) << 4);
++    const float dl = __half2float(b->d) * (float) sc;
++    const uint32_t lut  = aif20_lut[b->lut];
++    const uint32_t word = ((const uint32_t *) b->qs)[tid >> 2];
++    const uint32_t sel  = (word >> (2*(tid & 3))) & 0x03030303u;
++    dst_t * y = yy + ib*QK_AIF20 + 4*tid;
++#pragma unroll
++    for (int by = 0; by < 4; ++by) {
++        const int c = (sel >> (8*by)) & 3;
++        y[by] = ggml_cuda_cast<dst_t>(dl * (float)(int8_t)((lut >> (8*c)) & 0xFF));
++    }
++}
++
++template<typename dst_t>
++static void dequantize_row_aif20_cuda(const void * vx, dst_t * y, const int64_t k, cudaStream_t stream) {
++    const int64_t nb = k / QK_AIF20;
++    dequantize_block_aif20<<<nb, 128, 0, stream>>>(vx, y);
++}
++
+ template<typename dst_t>
+ static void dequantize_row_iq2_xxs_cuda(const void * vx, dst_t * y, const int64_t k, cudaStream_t stream) {
+     const int nb = k / QK_K;
+@@ -841,6 +867,8 @@ to_bf16_cuda_t ggml_get_to_bf16_cuda(ggml_type type) {
+             return dequantize_row_q6_cr_cuda;
+         case GGML_TYPE_Q8_CR:
+             return dequantize_row_q8_cr_cuda;
++        case GGML_TYPE_AIF20: // [sm86-custom]
++            return dequantize_row_aif20_cuda;
+         case GGML_TYPE_IQ2_XXS:
+             return dequantize_row_iq2_xxs_cuda;
+         case GGML_TYPE_IQ2_XS:
+@@ -917,6 +945,8 @@ to_fp16_cuda_t ggml_get_to_fp16_cuda(ggml_type type) {
+             return dequantize_row_q6_cr_cuda;
+         case GGML_TYPE_Q8_CR:
+             return dequantize_row_q8_cr_cuda;
++        case GGML_TYPE_AIF20: // [sm86-custom]
++            return dequantize_row_aif20_cuda;
+         case GGML_TYPE_IQ2_XXS:
+             return dequantize_row_iq2_xxs_cuda;
+         case GGML_TYPE_IQ2_XS:
+@@ -1004,6 +1034,8 @@ to_fp32_cuda_t ggml_get_to_fp32_cuda(ggml_type type) {
+             return dequantize_row_q6_cr_cuda;
+         case GGML_TYPE_Q8_CR:
+             return dequantize_row_q8_cr_cuda;
++        case GGML_TYPE_AIF20: // [sm86-custom]
++            return dequantize_row_aif20_cuda;
+         case GGML_TYPE_IQ2_XXS:
+             return dequantize_row_iq2_xxs_cuda;
+         case GGML_TYPE_IQ2_XS:
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index 5e3caa5..7fee924 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -26000,6 +26000,7 @@ static bool ggml_backend_cuda_device_supports_op(ggml_backend_dev_t dev, const g
+                     case GGML_TYPE_BF16:
+                     case GGML_TYPE_TQ4_1S:
+                     case GGML_TYPE_TQ3_1S:
++                    case GGML_TYPE_AIF20: // [sm86-custom] mmvq (decode) + dequant->cuBLAS (prefill); no mmq
+                         return true;
+                     default:
+                         return false;
+diff --git a/ggml/src/ggml-cuda/mmvq.cu b/ggml/src/ggml-cuda/mmvq.cu
+index d5e43e7..6eef1bc 100644
+--- a/ggml/src/ggml-cuda/mmvq.cu
++++ b/ggml/src/ggml-cuda/mmvq.cu
+@@ -399,6 +399,7 @@ static constexpr __device__ vec_dot_q_cuda_t get_vec_dot_q_cuda(ggml_type type)
+         case GGML_TYPE_Q4_K:    return vec_dot_q4_K_q8_1;
+         case GGML_TYPE_Q5_K:    return vec_dot_q5_K_q8_1;
+         case GGML_TYPE_Q6_K:    return vec_dot_q6_K_q8_1;
++        case GGML_TYPE_AIF20:   return vec_dot_aif20_q8_1;   // [sm86-custom]
+         case GGML_TYPE_IQ2_XXS: return vec_dot_iq2_xxs_q8_1;
+         case GGML_TYPE_IQ2_XS:  return vec_dot_iq2_xs_q8_1;
+         case GGML_TYPE_IQ2_S:   return vec_dot_iq2_s_q8_1;
+@@ -430,6 +431,7 @@ static constexpr __host__ __device__ int get_vdr_mmvq(ggml_type type) {
+         case GGML_TYPE_Q4_K:    return VDR_Q4_K_Q8_1_MMVQ;
+         case GGML_TYPE_Q5_K:    return VDR_Q5_K_Q8_1_MMVQ;
+         case GGML_TYPE_Q6_K:    return VDR_Q6_K_Q8_1_MMVQ;
++        case GGML_TYPE_AIF20:   return VDR_AIF20_Q8_1_MMVQ;  // [sm86-custom]
+         case GGML_TYPE_IQ2_XXS: return VDR_IQ2_XXS_Q8_1_MMVQ;
+         case GGML_TYPE_IQ2_XS:  return VDR_IQ2_XS_Q8_1_MMVQ;
+         case GGML_TYPE_IQ2_S:   return VDR_IQ2_S_Q8_1_MMVQ;
+@@ -3569,6 +3571,12 @@ static void mul_mat_vec_q_switch_type(
+                  nchannels_x, nchannels_y, nchannels_dst, stride_channel_x, stride_channel_y, stride_channel_dst,
+                  nsamples_x, nsamples_dst, stride_sample_x, stride_sample_y, stride_sample_dst, ids_stride, stream, allow_small_k);
+             break;
++        case GGML_TYPE_AIF20: // [sm86-custom]
++            mul_mat_vec_q_switch_ncols_dst<GGML_TYPE_AIF20>
++                (vx, vy, ids, fusion, dst, ncols_x, nrows_x, ncols_dst, stride_row_x, stride_col_y, stride_col_dst,
++                 nchannels_x, nchannels_y, nchannels_dst, stride_channel_x, stride_channel_y, stride_channel_dst,
++                 nsamples_x, nsamples_dst, stride_sample_x, stride_sample_y, stride_sample_dst, ids_stride, stream, allow_small_k);
++            break;
+         case GGML_TYPE_IQ2_XXS:
+             mul_mat_vec_q_switch_ncols_dst<GGML_TYPE_IQ2_XXS>
+                 (vx, vy, ids, fusion, dst, ncols_x, nrows_x, ncols_dst, stride_row_x, stride_col_y, stride_col_dst,
+diff --git a/ggml/src/ggml-cuda/vecdotq.cuh b/ggml/src/ggml-cuda/vecdotq.cuh
+index 24145e5..c97066f 100644
+--- a/ggml/src/ggml-cuda/vecdotq.cuh
++++ b/ggml/src/ggml-cuda/vecdotq.cuh
+@@ -1406,6 +1406,35 @@ static __device__ __forceinline__ float vec_dot_q6_K_q8_1(
+     return vec_dot_q6_K_q8_1_impl_mmvq(vl, vh, u, scales, bq6_K->d, d8);
+ }
+ 
++// [sm86-custom] AIF20 (block_aif20, 512 weights / 144 B). One mmvq thread = one 32-weight sub-block j = iqs/2:
++// 2 u32 code words (8 B load) -> 8 x { 4 two-bit codes -> prmt.b32 through the block's int8 codebook -> dp4a }.
++// Codebooks live in __constant__ memory: one block's 16 threads read the same entry (broadcast).
++#define VDR_AIF20_Q8_1_MMVQ 2
++static __constant__ uint32_t aif20_lut_c[AIF20_NLUT] = { AIF20_LUT_INIT };
++
++static __device__ __forceinline__ float vec_dot_aif20_q8_1(
++    const void * __restrict__ vbq, const block_q8_1 * __restrict__ bq8_1, const int & kbx, const int & iqs) {
++
++    const block_aif20 * bq = (const block_aif20 *) vbq + kbx;
++    const int j = iqs >> 1;
++
++    const int2     w   = ((const int2 *) bq->qs)[j];              // 144 B blocks keep 16 B alignment -> 8 B load
++    const uint32_t lut = aif20_lut_c[bq->lut];
++    const block_q8_1 * q8 = bq8_1 + j;
++
++    int sumi = 0;
++#pragma unroll
++    for (int m = 0; m < 8; ++m) {
++        const uint32_t sel = ((uint32_t)(m < 4 ? w.x : w.y) >> (2*(m & 3))) & 0x03030303u;
++        const uint32_t t   = sel | (sel >> 4);                    // c0,c1 at bits 0,4; c2,c3 at bits 16,20
++        const uint32_t s4  = (t & 0xFFu) | ((t >> 8) & 0xFF00u);  // prmt selector c0 | c1<<4 | c2<<8 | c3<<12
++        sumi = ggml_cuda_dp4a((int) __byte_perm(lut, 0, s4), get_int_b4(q8->qs, m), sumi);
++    }
++
++    const int sc = ((bq->scales[j >> 1] >> (4*(j & 1))) & 0xF) | (((bq->scales[8 + (j >> 2)] >> (2*(j & 3))) & 0x3) << 4);
++    return __half2float(bq->d) * (float) sc * __low2float(q8->ds) * (float) sumi;
++}
++
+ #define VDR_IQ2_XXS_Q8_1_MMVQ 2
+ #define VDR_IQ2_XXS_Q8_1_MMQ  2
+ 
+diff --git a/ggml/src/ggml-quants.c b/ggml/src/ggml-quants.c
+index f359379..36d5ed5 100644
+--- a/ggml/src/ggml-quants.c
++++ b/ggml/src/ggml-quants.c
+@@ -6131,6 +6131,17 @@ bool ggml_validate_row_data(enum ggml_type type, const void * data, size_t nbyte
+             {
+                 VALIDATE_ROW_DATA_D_F16_IMPL(block_iq2_xxs, data, nb);
+             } break;
++        case GGML_TYPE_AIF20:
++            {
++                VALIDATE_ROW_DATA_D_F16_IMPL(block_aif20, data, nb);
++                const block_aif20 * b = (const block_aif20 *) data;
++                for (size_t i = 0; i < nb; ++i) {
++                    if (b[i].lut >= AIF20_NLUT) {
++                        fprintf(stderr, "%s: aif20 block %zu has codebook id %d >= %d\n", __func__, i, b[i].lut, AIF20_NLUT);
++                        return false;
++                    }
++                }
++            } break;
+         case GGML_TYPE_IQ2_XS:
+             {
+                 VALIDATE_ROW_DATA_D_F16_IMPL(block_iq2_xs, data, nb);
+@@ -6478,3 +6489,201 @@ void ggml_exl3_dequantize_row_group(const void * GGML_RESTRICT data, int64_t K,
+         }
+     }
+ }
++
++// =====================================================================================================================
++// [sm86-custom] AIF20: 2.25 bpw MoE expert weights (block_aif20 in ggml-common.h)
++// =====================================================================================================================
++
++static inline int aif20_level(uint32_t lut, int c) {
++    return (int)(int8_t)((lut >> (8*c)) & 0xFF);
++}
++
++static inline int aif20_sub_scale(const block_aif20 * b, int j) {
++    const int lo = (b->scales[j >> 1] >> (4*(j & 1))) & 0xF;
++    const int hi = (b->scales[8 + (j >> 2)] >> (2*(j & 3))) & 0x3;
++    return lo | (hi << 4);
++}
++
++static inline void aif20_set_sub_scale(block_aif20 * b, int j, int sc) {
++    b->scales[j >> 1]       |= (uint8_t)((sc & 0xF) << (4*(j & 1)));
++    b->scales[8 + (j >> 2)] |= (uint8_t)(((sc >> 4) & 0x3) << (2*(j & 3)));
++}
++
++static inline int aif20_code(const block_aif20 * b, int i) {
++    // weight i: word k = i/16, slice s = (i%16)/4, byte b = i%4
++    const int k = i >> 4, s = (i >> 2) & 3, by = i & 3;
++    return (b->qs[4*k + by] >> (2*s)) & 3;
++}
++
++void dequantize_row_aif20(const block_aif20 * GGML_RESTRICT x, float * GGML_RESTRICT y, int64_t k) {
++    assert(k % QK_AIF20 == 0);
++    const int64_t nb = k / QK_AIF20;
++    for (int64_t ib = 0; ib < nb; ++ib) {
++        const block_aif20 * b = x + ib;
++        const float d = GGML_FP16_TO_FP32(b->d);
++        const uint32_t lut = aif20_lut[b->lut < AIF20_NLUT ? b->lut : 0];
++        for (int j = 0; j < AIF20_NSUB; ++j) {
++            const float dl = d * (float) aif20_sub_scale(b, j);
++            for (int t = 0; t < 32; ++t) {
++                const int i = 32*j + t;
++                y[ib*QK_AIF20 + i] = dl * (float) aif20_level(lut, aif20_code(b, i));
++            }
++        }
++    }
++}
++
++// nearest of 4 ascending levels for v (levels already multiplied by the scale)
++static inline int aif20_nearest4(const float * lv, float v) {
++    if (v < 0.5f*(lv[1] + lv[2])) {
++        return v < 0.5f*(lv[0] + lv[1]) ? 0 : 1;
++    }
++    return v < 0.5f*(lv[2] + lv[3]) ? 2 : 3;
++}
++
++// weighted squared error of one 32-weight sub-block at scale s; writes the codes when codes != NULL
++static float aif20_sub_err(const float * x, const float * w, const float * L, float s, uint8_t * codes) {
++    const float lv[4] = { s*L[0], s*L[1], s*L[2], s*L[3] };
++    float e = 0.0f;
++    for (int t = 0; t < 32; ++t) {
++        const int c = aif20_nearest4(lv, x[t]);
++        const float r = x[t] - lv[c];
++        e += w[t]*r*r;
++        if (codes) {
++            codes[t] = (uint8_t) c;
++        }
++    }
++    return e;
++}
++
++// best scale (> 0) of one sub-block for one codebook: grid start + 2 least-squares refits
++static float aif20_best_scale(const float * x, const float * w, const float * L, float * err_out) {
++    float amax = 0.0f;
++    for (int t = 0; t < 32; ++t) {
++        amax = MAX(amax, fabsf(x[t]));
++    }
++    if (amax < 1e-30f) {
++        *err_out = 0.0f;
++        return 0.0f;
++    }
++    static const float grid[12] = { 0.55f, 0.62f, 0.68f, 0.74f, 0.80f, 0.86f, 0.92f, 0.98f, 1.04f, 1.12f, 1.22f, 1.35f };
++    float best_s = amax/127.0f, best_e = FLT_MAX;
++    for (int g = 0; g < 12; ++g) {
++        float s = grid[g]*amax/127.0f;
++        for (int it = 0; it < 2; ++it) {
++            const float lv[4] = { s*L[0], s*L[1], s*L[2], s*L[3] };
++            float num = 0.0f, den = 0.0f;
++            for (int t = 0; t < 32; ++t) {
++                const float l = L[aif20_nearest4(lv, x[t])];
++                num += w[t]*x[t]*l;
++                den += w[t]*l*l;
++            }
++            if (den <= 0.0f || num <= 0.0f) {
++                break;
++            }
++            s = num/den;
++        }
++        const float e = aif20_sub_err(x, w, L, s, NULL);
++        if (e < best_e) {
++            best_e = e;
++            best_s = s;
++        }
++    }
++    *err_out = best_e;
++    return best_s;
++}
++
++static void quantize_block_aif20(const float * GGML_RESTRICT x, const float * GGML_RESTRICT qw, block_aif20 * GGML_RESTRICT y) {
++    float   w[QK_AIF20];
++    for (int i = 0; i < QK_AIF20; ++i) {
++        w[i] = qw ? qw[i] : 1.0f;   // plain imatrix weight: measured best for 4-level codes (test-aif20)
++    }
++
++    float   best_err = FLT_MAX;
++    int     best_lut = 0;
++    float   best_d   = 0.0f;
++    int     best_sc[AIF20_NSUB] = {0};
++
++    for (int l = 0; l < AIF20_NLUT; ++l) {
++        float L[4];
++        for (int c = 0; c < 4; ++c) {
++            L[c] = (float) aif20_level(aif20_lut[l], c);
++        }
++        float s[AIF20_NSUB], smax = 0.0f;
++        for (int j = 0; j < AIF20_NSUB; ++j) {
++            float e;
++            s[j] = aif20_best_scale(x + 32*j, w + 32*j, L, &e);
++            smax = MAX(smax, s[j]);
++        }
++        if (smax <= 0.0f) {
++            best_err = 0.0f; best_lut = l; best_d = 0.0f;
++            memset(best_sc, 0, sizeof(best_sc));
++            break;
++        }
++        const float d = GGML_FP16_TO_FP32(GGML_FP32_TO_FP16(smax/63.0f));
++        if (d <= 0.0f) {
++            continue;
++        }
++        float total = 0.0f;
++        int   sc[AIF20_NSUB];
++        for (int j = 0; j < AIF20_NSUB; ++j) {
++            const int c0 = (int) lrintf(s[j]/d);
++            float be = FLT_MAX; int bs = 0;
++            for (int c = c0 - 1; c <= c0 + 1; ++c) {
++                if (c < 0 || c > 63) {
++                    continue;
++                }
++                const float e = aif20_sub_err(x + 32*j, w + 32*j, L, d*c, NULL);
++                if (e < be) {
++                    be = e; bs = c;
++                }
++            }
++            sc[j] = bs;
++            total += be;
++            if (total >= best_err) {
++                break;
++            }
++        }
++        if (total < best_err) {
++            best_err = total; best_lut = l; best_d = d;
++            memcpy(best_sc, sc, sizeof(sc));
++        }
++    }
++
++    memset(y, 0, sizeof(*y));
++    y->d   = GGML_FP32_TO_FP16(best_d);
++    y->lut = (uint8_t) best_lut;
++    float L[4];
++    for (int c = 0; c < 4; ++c) {
++        L[c] = (float) aif20_level(aif20_lut[best_lut], c);
++    }
++    for (int j = 0; j < AIF20_NSUB; ++j) {
++        aif20_set_sub_scale(y, j, best_sc[j]);
++        uint8_t codes[32];
++        aif20_sub_err(x + 32*j, w + 32*j, L, best_d*best_sc[j], codes);
++        for (int t = 0; t < 32; ++t) {
++            const int i = 32*j + t;
++            const int k = i >> 4, sh = (i >> 2) & 3, by = i & 3;
++            y->qs[4*k + by] |= (uint8_t)(codes[t] << (2*sh));
++        }
++    }
++}
++
++void quantize_row_aif20_ref(const float * GGML_RESTRICT x, block_aif20 * GGML_RESTRICT y, int64_t k) {
++    assert(k % QK_AIF20 == 0);
++    const int64_t nb = k / QK_AIF20;
++    for (int64_t ib = 0; ib < nb; ++ib) {
++        quantize_block_aif20(x + ib*QK_AIF20, NULL, y + ib);
++    }
++}
++
++size_t quantize_aif20(const float * GGML_RESTRICT src, void * GGML_RESTRICT dst, int64_t nrows, int64_t n_per_row, const float * imatrix) {
++    GGML_ASSERT(n_per_row % QK_AIF20 == 0);
++    const int64_t nb = n_per_row / QK_AIF20;
++    block_aif20 * y = (block_aif20 *) dst;
++    for (int64_t r = 0; r < nrows; ++r) {
++        for (int64_t ib = 0; ib < nb; ++ib) {
++            quantize_block_aif20(src + r*n_per_row + ib*QK_AIF20, imatrix ? imatrix + ib*QK_AIF20 : NULL, y + r*nb + ib);
++        }
++    }
++    return (size_t) nrows * nb * sizeof(block_aif20);
++}
+diff --git a/ggml/src/ggml-quants.h b/ggml/src/ggml-quants.h
+index ad7585b..7b27112 100644
+--- a/ggml/src/ggml-quants.h
++++ b/ggml/src/ggml-quants.h
+@@ -95,6 +95,11 @@ GGML_API void dequantize_row_iq4_nl (const block_iq4_nl  * GGML_RESTRICT x, floa
+ GGML_API void dequantize_row_iq4_xs (const block_iq4_xs  * GGML_RESTRICT x, float * GGML_RESTRICT y, int64_t k);
+ GGML_API void dequantize_row_iq3_s  (const block_iq3_s   * GGML_RESTRICT x, float * GGML_RESTRICT y, int64_t k);
+ 
++// [sm86-custom] AIF20 (2.25 bpw MoE experts)
++GGML_API void   quantize_row_aif20_ref(const float * GGML_RESTRICT x, block_aif20 * GGML_RESTRICT y, int64_t k);
++GGML_API void   dequantize_row_aif20  (const block_aif20 * GGML_RESTRICT x, float * GGML_RESTRICT y, int64_t k);
++GGML_API size_t quantize_aif20        (const float * GGML_RESTRICT src, void * GGML_RESTRICT dst, int64_t nrows, int64_t n_per_row, const float * imatrix);
++
+ // Quantization utilizing an importance matrix (a.k.a. "Activation aWare Quantization")
+ GGML_API size_t quantize_iq2_xxs(const float * GGML_RESTRICT src, void * GGML_RESTRICT dst, int64_t nrows, int64_t n_per_row, const float * imatrix);
+ GGML_API size_t quantize_iq2_xs (const float * GGML_RESTRICT src, void * GGML_RESTRICT dst, int64_t nrows, int64_t n_per_row, const float * imatrix);
+diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
+index 95e591d..d676a4b 100644
+--- a/ggml/src/ggml.c
++++ b/ggml/src/ggml.c
+@@ -1162,6 +1162,14 @@ static const struct ggml_type_traits type_traits[GGML_TYPE_COUNT] = {
+         .to_float                 = (ggml_to_float_t) dequantize_row_q6_K,
+         .from_float_ref           = (ggml_from_float_t) quantize_row_q6_K_ref,
+     },
++    [GGML_TYPE_AIF20] = {
++        .type_name                = "aif20",
++        .blck_size                = QK_AIF20,
++        .type_size                = sizeof(block_aif20),
++        .is_quantized             = true,
++        .to_float                 = (ggml_to_float_t) dequantize_row_aif20,
++        .from_float_ref           = (ggml_from_float_t) quantize_row_aif20_ref,
++    },
+     [GGML_TYPE_IQ2_XXS] = {
+         .type_name                = "iq2_xxs",
+         .blck_size                = QK_K,
+@@ -10220,6 +10228,7 @@ size_t ggml_quantize_chunk(
+         case GGML_TYPE_TQ5_0:   result = quantize_tq5_0  (src + start, (char *) dst + start_row * row_size, nrows, n_per_row, imatrix); break;
+         case GGML_TYPE_TQ3_1S:  result = quantize_tq3_1s(src + start, (char *) dst + start_row * row_size, nrows, n_per_row, imatrix); break;
+         case GGML_TYPE_TQ4_1S:  result = quantize_tq4_1s(src + start, (char *) dst + start_row * row_size, nrows, n_per_row, imatrix); break;
++        case GGML_TYPE_AIF20:        result = quantize_aif20       (src + start, (char *) dst + start_row * row_size, nrows, n_per_row, imatrix); break;
+         case GGML_TYPE_AIF25_V3:     result = quantize_aif25_v3    (src + start, (char *) dst + start_row * row_size, nrows, n_per_row, imatrix); break;
+         case GGML_TYPE_AIF25_V3_128: result = quantize_aif25_v3_128(src + start, (char *) dst + start_row * row_size, nrows, n_per_row, imatrix); break;
+         case GGML_TYPE_AI65NL:
+diff --git a/include/llama.h b/include/llama.h
+index 5f5412e..baa1972 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -172,6 +172,7 @@ extern "C" {
+         LLAMA_FTYPE_MOSTLY_AI8H          = 55, // Hadamard-rotated 8-bit integer slabs, except 1d/embd tensors
+         LLAMA_FTYPE_MOSTLY_AI65NL        = 54, // AI6.5NL Base-45 paired INT8 weights, except 1d tensors
+         LLAMA_FTYPE_MOSTLY_AIF25_V3      = 59, // 2.5-bit zero-SMEM Irwin-Hall slabs (SPAN=256/128), except 1d/embd tensors
++        LLAMA_FTYPE_MOSTLY_AIF20         = 60, // [sm86-custom] AIF20 2.25 bpw on blk.4..39 routed experts; every other tensor kept as-is
+ 
+         LLAMA_FTYPE_GUESSED = 1024, // not specified in the model file
+     };
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index 4e93588..9d95638 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -72,6 +72,7 @@ const char * llama_ftype_name(llama_ftype ftype) {
+         case LLAMA_FTYPE_MOSTLY_AI8H:      name = LLAMA_FTYPE_PREFIX "AI8H (Hadamard 8-bit)"; break;
+         case LLAMA_FTYPE_MOSTLY_AI65NL:    name = LLAMA_FTYPE_PREFIX "AI6.5NL (6.625 bpw)"; break;
+         case LLAMA_FTYPE_MOSTLY_AIF25_V3:  name = LLAMA_FTYPE_PREFIX "AIF25_V3 - 2.56 bpw zero-SMEM Irwin-Hall"; break;
++        case LLAMA_FTYPE_MOSTLY_AIF20:     name = LLAMA_FTYPE_PREFIX "AIF20 - 2.25 bpw MoE experts (sm86-custom)"; break;
+         case LLAMA_FTYPE_MOSTLY_MXFP4_MOE: name = LLAMA_FTYPE_PREFIX "MXFP4 MoE"; break;
+         case LLAMA_FTYPE_MOSTLY_NVFP4:     name = LLAMA_FTYPE_PREFIX "NVFP4"; break;
+         case LLAMA_FTYPE_MOSTLY_Q2_K:      name = LLAMA_FTYPE_PREFIX "Q2_K - Medium"; break;
+@@ -1683,6 +1684,7 @@ llama_model_loader::llama_model_loader(
+             case GGML_TYPE_AI8H:    ftype = LLAMA_FTYPE_MOSTLY_AI8H;    break;
+             case GGML_TYPE_AIF25_V3:
+             case GGML_TYPE_AIF25_V3_128: ftype = LLAMA_FTYPE_MOSTLY_AIF25_V3; break;
++            case GGML_TYPE_AIF20:   ftype = LLAMA_FTYPE_MOSTLY_AIF20;   break; // [sm86-custom]
+             default:
+                 {
+                     LLAMA_LOG_WARN("%s: unknown type %s\n", __func__, ggml_type_name(type_max));
+diff --git a/src/llama-quant.cpp b/src/llama-quant.cpp
+index e4f4768..ab7b2e8 100644
+--- a/src/llama-quant.cpp
++++ b/src/llama-quant.cpp
+@@ -3,8 +3,10 @@
+ #include "llama-model-loader.h"
+ #include "llama-ext.h"
+ #include "llama.h"
++#include "ggml-aif25v3.h" // [sm86-custom] slab dequant for AIF25_V3 -> AIF20 requantization
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cmath>
+ #include <cstring>
+ #include <cinttypes>
+@@ -570,6 +572,7 @@ static ggml_type tensor_type_fallback(quantize_state_impl & qs, const ggml_tenso
+             case GGML_TYPE_Q4_K:    return_type = GGML_TYPE_Q5_0;   break;
+             case GGML_TYPE_Q5_K:    return_type = GGML_TYPE_Q5_1;   break;
+             case GGML_TYPE_Q6_K:    return_type = GGML_TYPE_Q8_0;   break;
++            case GGML_TYPE_AIF20:   return_type = GGML_TYPE_Q4_0;   break; // [sm86-custom] 512-block -> 32-block
+             default:
+                 if (qk_k <= 32) {
+                     // the target is already a 32-block type, so there is no smaller block to demote to
+@@ -907,6 +910,42 @@ static ggml_type llama_tensor_get_type(quantize_state_impl & qs, const llama_mod
+     if (!tensor_allows_quantization(params, qs.model.arch, tensor)) {
+         return tensor->type;
+     }
++    // [sm86-custom] AIF20 MoE ftype: only routed-expert banks of blk.FIRST..LAST (default 4..39, env
++    // LLAMA_AIF20_FIRST / LLAMA_AIF20_LAST) become AIF20; every other tensor keeps its current type (byte copy),
++    // so blk.0..3, the MTP layer, attention, shared experts, router and output stay at their source precision.
++    // LLAMA_AIF20_LAYERS="5,7,12-15" (hybrid allocation) replaces the FIRST..LAST range with an explicit list.
++    if (params->ftype == LLAMA_FTYPE_MOSTLY_AIF20) {
++        static const std::regex re_exps(R"(^blk\.(\d+)\.ffn_(gate|up|down|gate_up)_exps\.weight$)");
++        static const int first = getenv("LLAMA_AIF20_FIRST") ? atoi(getenv("LLAMA_AIF20_FIRST")) : 4;
++        static const int last  = getenv("LLAMA_AIF20_LAST")  ? atoi(getenv("LLAMA_AIF20_LAST"))  : 39;
++        static const std::vector<bool> listed = [] {
++            std::vector<bool> v(1024, false);
++            const char * e = getenv("LLAMA_AIF20_LAYERS");
++            if (!e || !*e) { return std::vector<bool>(); }
++            std::string str(e);
++            size_t pos = 0;
++            while (pos < str.size()) {
++                size_t end = str.find(',', pos);
++                if (end == std::string::npos) { end = str.size(); }
++                const std::string tok = str.substr(pos, end - pos);
++                const size_t dash = tok.find('-');
++                const int a = atoi(tok.c_str());
++                const int b = dash == std::string::npos ? a : atoi(tok.c_str() + dash + 1);
++                for (int i = a; i <= b && i >= 0 && i < 1024; ++i) { v[i] = true; }
++                pos = end + 1;
++            }
++            return v;
++        }();
++        std::cmatch m;
++        if (std::regex_match(tensor->name, m, re_exps)) {
++            const int il = atoi(m[1].str().c_str());
++            const bool pick = listed.empty() ? (il >= first && il <= last) : (il < (int) listed.size() && listed[il]);
++            if (pick && tensor->ne[0] % ggml_blck_size(GGML_TYPE_AIF20) == 0) {
++                return GGML_TYPE_AIF20;
++            }
++        }
++        return tensor->type;
++    }
+     if (params->token_embedding_type < GGML_TYPE_COUNT && tm.category == tensor_category::TOKEN_EMBD) {
+         // per_layer_token_embd follows --token-embedding-type by default, but it is a large
+         // separate table, so let an explicit --tensor-type name it
+@@ -1104,6 +1143,7 @@ ggml_type llama_ftype_get_default_type(llama_ftype ftype) {
+         case LLAMA_FTYPE_MOSTLY_Q5_CR: return GGML_TYPE_Q5_CR;
+         case LLAMA_FTYPE_MOSTLY_Q6_CR: return GGML_TYPE_Q6_CR;
+         case LLAMA_FTYPE_MOSTLY_AIF25_V3: return GGML_TYPE_AIF25_V3;
++        case LLAMA_FTYPE_MOSTLY_AIF20:    return GGML_TYPE_AIF20; // [sm86-custom]
+         case LLAMA_FTYPE_MOSTLY_AI65NL:   return GGML_TYPE_AI65NL;
+         case LLAMA_FTYPE_MOSTLY_F16:  return GGML_TYPE_F16;
+         case LLAMA_FTYPE_MOSTLY_BF16: return GGML_TYPE_BF16;
+@@ -1554,7 +1594,8 @@ static void llama_model_quantize_impl(const std::string & fname_inp, const std::
+                 const bool is_slab16 = (new_type == GGML_TYPE_AIF25_V3 ||
+                                         new_type == GGML_TYPE_AIF25_V3_128 ||
+                                         new_type == GGML_TYPE_AI65NL ||
+-                                        new_type == GGML_TYPE_AI8H);
++                                        new_type == GGML_TYPE_AI8H ||
++                                        ggml_is_aif25_v3(tensor->type)); // [sm86-custom] source slabs must stay whole
+                 const int64_t nrows_slab = (is_slab16 && nrows_total >= 16)
+                     ? std::min<int64_t>(nrows_total, std::max<int64_t>(16, (raw_nrows_slab / 16) * 16))
+                     : raw_nrows_slab;
+@@ -1577,7 +1618,29 @@ static void llama_model_quantize_impl(const std::string & fname_inp, const std::
+                         if (f32_conv_buf.size() < (size_t) nelements_cur) {
+                             f32_conv_buf.resize(nelements_cur);
+                         }
+-                        llama_tensor_dequantize_impl(tensor->type, src, (float *) f32_conv_buf.data(), workers, nelements_cur, nthread);
++                        if (ggml_is_aif25_v3(tensor->type)) {
++                            // [sm86-custom] AIF25_V3 has no row-wise to_float: dequantize whole 16-row slabs (original basis)
++                            GGML_ASSERT(nrows_cur % 16 == 0);
++                            const int64_t nslab = nrows_cur / 16;
++                            float * out = (float *) f32_conv_buf.data();
++                            std::atomic<int64_t> next{0};
++                            std::atomic<bool>    ok{true};
++                            auto run = [&]() {
++                                for (int64_t g; (g = next++) < nslab; ) {
++                                    if (!ggml_aif25_v3_dequantize_slab(tensor->type, src, n_per_row, g, out + g*16*n_per_row)) {
++                                        ok = false;
++                                    }
++                                }
++                            };
++                            for (int t = 0; t < std::max(1, nthread); ++t) { workers.emplace_back(run); }
++                            for (auto & w : workers) { w.join(); }
++                            workers.clear();
++                            if (!ok) {
++                                throw std::runtime_error(format("AIF25_V3 slab dequantization failed for %s", tensor->name));
++                            }
++                        } else {
++                            llama_tensor_dequantize_impl(tensor->type, src, (float *) f32_conv_buf.data(), workers, nelements_cur, nthread);
++                        }
+                         f32_data = (const float *) f32_conv_buf.data();
+                     }
+ 
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 293a30f..75b9274 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -897,6 +897,8 @@ if (NOT GGML_BACKEND_DL AND GGML_CPU)
+     llama_build_and_test(test-quantize-perf.cpp  LABEL "main behavior backend"  LINK ggml)
+     target_include_directories(test-quantize-fns PRIVATE ../ggml/src)
+     target_include_directories(test-quantize-perf PRIVATE ../ggml/src)
++    llama_build(test-aif20.cpp LINK ggml-base ggml-cpu)  # [sm86-custom] CPU-only AIF20 checks (no CUDA link)
++    target_include_directories(test-aif20 PRIVATE ../ggml/src)
+     llama_build_and_test(test-rope.cpp  LABEL "main behavior backend"  LINK ggml)
+     llama_build_and_test(test-col2im-1d.cpp  LABEL "main behavior backend"  LINK ggml)
+     llama_build_and_test(test-conv-1d.cpp  LABEL "main behavior backend"  LINK ggml)
+diff --git a/tests/test-aif20.cpp b/tests/test-aif20.cpp
+new file mode 100644
+index 0000000..75f9de7
+--- /dev/null
++++ b/tests/test-aif20.cpp
+@@ -0,0 +1,143 @@
++// [sm86-custom] test-aif20: CPU checks for GGML_TYPE_AIF20 before any CUDA work
++//  1. quantize -> dequantize RMSE on Gaussian + heavy-tailed rows (vs Q2_K / Q3_K reference points)
++//  2. imatrix path changes the result and lowers weighted error
++//  3. ggml_vec_dot_aif20_q8_0 == float dot(dequant(x), dequant(q8_0 y)) to 1e-5 rel
++//  4. CUDA-lane emulation: int m of sub-block j = (word >> 2s) & 0x03030303 expanded with a byte_perm LUT
++//     gives exactly the int8 levels of weights 32j+4m..+3 (proves the dp4a-aligned layout)
++#include "ggml.h"
++#include "ggml-cpu.h"
++#define GGML_COMMON_DECL_CPP
++#include "ggml-common.h"
++
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <cstring>
++#include <random>
++#include <vector>
++
++static float rmse(const std::vector<float> & a, const std::vector<float> & b, const float * w = nullptr) {
++    double e = 0, n = 0;
++    for (size_t i = 0; i < a.size(); ++i) {
++        const double wi = w ? w[i % 4096] : 1.0;
++        e += wi * (a[i] - b[i]) * (a[i] - b[i]);
++        n += wi * a[i] * a[i];
++    }
++    return (float) std::sqrt(e / n); // relative RMSE
++}
++
++static std::vector<float> roundtrip(ggml_type t, const std::vector<float> & x, int64_t nrows, int64_t ncols, const float * imat, double * ms) {
++    std::vector<uint8_t> q(ggml_row_size(t, ncols) * nrows);
++    const auto t0 = std::chrono::steady_clock::now();
++    ggml_quantize_chunk(t, x.data(), q.data(), 0, nrows, ncols, imat);
++    if (ms) *ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++    std::vector<float> y(x.size());
++    ggml_get_type_traits(t)->to_float(q.data(), y.data(), nrows * ncols);
++    return y;
++}
++
++// CUDA __byte_perm(x, y, s) for x = LUT word, y = 0: byte i of result = byte (s >> 4i) & 7 of {x,y}
++static uint32_t byte_perm(uint32_t x, uint32_t s) {
++    uint32_t r = 0;
++    for (int i = 0; i < 4; ++i) {
++        const uint32_t sel = (s >> (4*i)) & 7;
++        const uint32_t b = sel < 4 ? (x >> (8*sel)) & 0xFF : 0;
++        r |= b << (8*i);
++    }
++    return r;
++}
++
++int main() {
++    ggml_cpu_init();
++    int fails = 0;
++    const int64_t ncols = 4096, nrows = 64;
++    std::mt19937 rng(1234);
++    std::normal_distribution<float> nd(0.0f, 0.02f);
++    std::student_t_distribution<float> td(4.0f);
++    std::vector<float> x(ncols * nrows);
++    for (int64_t r = 0; r < nrows; ++r) {
++        for (int64_t c = 0; c < ncols; ++c) {
++            x[r*ncols + c] = (r & 1) ? 0.01f * td(rng) : nd(rng);
++        }
++    }
++    std::vector<float> imat(ncols);
++    std::uniform_real_distribution<float> ud(0.05f, 1.0f);
++    for (auto & v : imat) { v = ud(rng); v = v*v*v*4.0f; }
++
++    // 1 + 2: error
++    double ms = 0;
++    const auto y20  = roundtrip(GGML_TYPE_AIF20, x, nrows, ncols, nullptr, &ms);
++    const auto y20i = roundtrip(GGML_TYPE_AIF20, x, nrows, ncols, imat.data(), nullptr);
++    const auto yq2  = roundtrip(GGML_TYPE_Q2_K,  x, nrows, ncols, nullptr, nullptr);
++    const auto yq3  = roundtrip(GGML_TYPE_Q3_K,  x, nrows, ncols, nullptr, nullptr);
++    const float e20 = rmse(x, y20), e20i = rmse(x, y20i), eq2 = rmse(x, yq2), eq3 = rmse(x, yq3);
++    const float w20 = rmse(x, y20, imat.data()), w20i = rmse(x, y20i, imat.data());
++    printf("bpw: aif20 %.4f  q2_K %.4f  q3_K %.4f\n", 8.0*ggml_row_size(GGML_TYPE_AIF20, ncols)/ncols,
++           8.0*ggml_row_size(GGML_TYPE_Q2_K, ncols)/ncols, 8.0*ggml_row_size(GGML_TYPE_Q3_K, ncols)/ncols);
++    printf("rel RMSE: aif20 %.4f  aif20+imat %.4f  q2_K %.4f  q3_K %.4f\n", e20, e20i, eq2, eq3);
++    printf("imatrix-weighted rel RMSE: aif20 %.4f -> aif20+imat %.4f\n", w20, w20i);
++    printf("quantize speed: %.1f Mweights/s (1 thread)\n", ncols*nrows / (ms * 1e3));
++    if (!(e20 < 0.36f))   { printf("FAIL: aif20 RMSE above 4-level floor+5%%\n"); fails++; }
++    if (!(w20i < w20))    { printf("FAIL: imatrix does not lower weighted error\n"); fails++; }
++
++    // 3: vec_dot vs float reference
++    {
++        const ggml_type_traits_cpu * tc = ggml_get_type_traits_cpu(GGML_TYPE_AIF20);
++        const ggml_type vt = tc->vec_dot_type;
++        std::vector<uint8_t> qx(ggml_row_size(GGML_TYPE_AIF20, ncols) * nrows);
++        ggml_quantize_chunk(GGML_TYPE_AIF20, x.data(), qx.data(), 0, nrows, ncols, imat.data());
++        std::vector<float> act(ncols), actd(ncols), xd(ncols);
++        std::normal_distribution<float> an(0.0f, 1.0f);
++        for (auto & v : act) v = an(rng);
++        std::vector<uint8_t> qy(ggml_row_size(vt, ncols));
++        ggml_get_type_traits_cpu(vt)->from_float(act.data(), qy.data(), ncols);
++        ggml_get_type_traits(vt)->to_float(qy.data(), actd.data(), ncols);
++        double worst = 0;
++        for (int64_t r = 0; r < nrows; ++r) {
++            const uint8_t * row = qx.data() + r*ggml_row_size(GGML_TYPE_AIF20, ncols);
++            ggml_get_type_traits(GGML_TYPE_AIF20)->to_float(row, xd.data(), ncols);
++            double ref = 0, mag = 0;
++            for (int64_t c = 0; c < ncols; ++c) { ref += (double) xd[c]*actd[c]; mag += std::fabs((double) xd[c]*actd[c]); }
++            float s = 0;
++            tc->vec_dot(ncols, &s, 0, row, 0, qy.data(), 0, 1);
++            worst = std::max(worst, std::fabs(s - ref) / (mag + 1e-30));
++        }
++        printf("vec_dot(aif20, %s) worst |err|/sum|xy| = %.2e\n", ggml_type_name(vt), worst);
++        if (!(worst < 1e-5)) { printf("FAIL: vec_dot mismatch\n"); fails++; }
++    }
++
++    // 4: CUDA lane emulation of the dp4a layout
++    {
++        std::vector<uint8_t> qx(ggml_row_size(GGML_TYPE_AIF20, ncols));
++        ggml_quantize_chunk(GGML_TYPE_AIF20, x.data(), qx.data(), 0, 1, ncols, nullptr);
++        std::vector<float> xd(ncols);
++        ggml_get_type_traits(GGML_TYPE_AIF20)->to_float(qx.data(), xd.data(), ncols);
++        const block_aif20 * b = (const block_aif20 *) qx.data();
++        static const uint32_t lut_tab[AIF20_NLUT] = { AIF20_LUT_INIT };
++        int bad = 0, luts_used[AIF20_NLUT] = {0};
++        for (int64_t ib = 0; ib < ncols / QK_AIF20; ++ib) {
++            const float d = ggml_fp16_to_fp32(b[ib].d);
++            luts_used[b[ib].lut]++;
++            for (int j = 0; j < AIF20_NSUB; ++j) {
++                const int sc = ((b[ib].scales[j >> 1] >> (4*(j & 1))) & 0xF) | (((b[ib].scales[8 + (j >> 2)] >> (2*(j & 3))) & 3) << 4);
++                for (int m = 0; m < 8; ++m) {               // int m of q8 block j
++                    uint32_t word; memcpy(&word, b[ib].qs + 4*(2*j + (m >> 2)), 4);
++                    const uint32_t sel  = (word >> (2*(m & 3))) & 0x03030303u;
++                    const uint32_t sel4 = (sel & 0x3) | ((sel >> 4) & 0x30) | ((sel >> 8) & 0x300) | ((sel >> 12) & 0x3000);
++                    const uint32_t v = byte_perm(lut_tab[b[ib].lut], sel4);
++                    for (int by = 0; by < 4; ++by) {
++                        const float w = d * sc * (float)(int8_t)((v >> (8*by)) & 0xFF);
++                        if (w != xd[ib*QK_AIF20 + 32*j + 4*m + by]) bad++;
++                    }
++                }
++            }
++        }
++        printf("dp4a-lane emulation mismatches: %d; codebooks used:", bad);
++        for (int l = 0; l < AIF20_NLUT; ++l) printf(" %d", luts_used[l]);
++        printf("\n");
++        if (bad) { printf("FAIL: lane layout\n"); fails++; }
++    }
++
++    printf("%s\n", fails ? "test-aif20: FAIL" : "test-aif20: PASS");
++    return fails ? 1 : 0;
++}
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index d36cf01..30953f7 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -44349,6 +44349,15 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+     test_cases.emplace_back(new test_inkrouter_exact(2304, 5, 8, true, true,  false, 0.0f, 1)); // exact ties without bias
+     test_cases.emplace_back(new test_inkrouter_exact(2304, 5, 8, true, true,  true,  2.5f, 1)); // exact ties with bias
+     test_cases.emplace_back(new test_inkrouter_exact(2304, 8, 8, true, false, false, 1.0f, 1)); // exact ties, clamp norm
++    // [sm86-custom] AIF20: qwen4exp expert shapes (gate/up k=2048 m=512, down k=512 m=2048), 16 experts / 8 used;
++    // n <= 8 -> mmvq (+ids), n > 8 -> sorted per-expert dequant->cuBLAS fallback; plain MUL_MAT for the 2-D view path.
++    for (int n : {1, 2, 3, 8, 9, 32}) {
++        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_AIF20, GGML_TYPE_F32, 16, 8, false, 512,  n, 2048));
++        test_cases.emplace_back(new test_mul_mat_id(GGML_TYPE_AIF20, GGML_TYPE_F32, 16, 8, false, 2048, n, 512));
++    }
++    for (int n : {1, 4, 8, 16, 64}) {
++        test_cases.emplace_back(new test_mul_mat(GGML_TYPE_AIF20, GGML_TYPE_F32, 256, n, 1024, {1, 1}, {1, 1}));
++    }
+     for (auto gate : {GATING_FUNC_SOFTMAX, GATING_FUNC_SIGMOID, GATING_FUNC_SOFTMAX_WEIGHT, GATING_FUNC_SQRT_SOFTPLUS}) {
+         for (bool with_norm : {false, true}) {
+             for (bool bias_probs : {false, true}) {
+diff --git a/tools/quantize/quantize.cpp b/tools/quantize/quantize.cpp
+index 2499c6d..da6b089 100644
+--- a/tools/quantize/quantize.cpp
++++ b/tools/quantize/quantize.cpp
+@@ -75,6 +75,7 @@ static const std::vector<quant_option> QUANT_OPTIONS = {
+     { "Q8_CR",    LLAMA_FTYPE_MOSTLY_Q8_CR,    " 7.96G, ConvRot-rotated Q8_0",  },
+     { "Q5_CR",    LLAMA_FTYPE_MOSTLY_Q5_CR,    " 5.21G, ConvRot-rotated Q5_0",  },
+     { "Q6_CR",    LLAMA_FTYPE_MOSTLY_Q6_CR,    " 6.56G, ConvRot-rotated Q6_K",  },
++    { "AIF20",    LLAMA_FTYPE_MOSTLY_AIF20,    " 2.25 bpw AIF20 on blk.4..39 routed experts, all other tensors copied (sm86-custom)", },
+     { "AIF25_V3", LLAMA_FTYPE_MOSTLY_AIF25_V3, " 2.56 bpw zero-SMEM Irwin-Hall slabs (SPAN=256/128)", },
+     { "AI65NL",   LLAMA_FTYPE_MOSTLY_AI65NL,   " 6.625 bpw Base-45 non-linear INT8 (K%128==0, M%16==0)", },
+     { "F16",      LLAMA_FTYPE_MOSTLY_F16,      "14.00G, +0.0020 ppl @ Mistral-7B",  },

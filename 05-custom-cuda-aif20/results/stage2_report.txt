@@ -1,0 +1,60 @@
+Stage 2 - AIF20 (2.25 bpw MoE GEMV type) on llamAmpere v0.8.2.2 sm_86 custom build      2026-12-10
+=====================================================================================================
+Format   : GGML_TYPE_AIF20 = 157, block_aif20 = 512 weights / 144 B (9 x 16 B): 128 B dp4a-aligned 2-bit codes,
+           16 x 6-bit sub-scales (32-weight sub-blocks), fp16 d, 1 B codebook id (16 fixed non-uniform int8
+           4-level codebooks, __constant__ on CUDA, expanded with prmt.b32 -> dp4a), 1 B pad.
+           Deviation from the spec: a per-tensor LUT is not reachable from ggml to_float/vec_dot (they only see
+           blocks), so each block picks 1 of 16 shared codebooks with its pad byte (same 144 B).
+Model    : unpruned ATX 2.9bpw -> prune K=120 (expert_stats_v3 top_k rule, reproduces all existing keep-lists)
+           -> llama-quantize AIF20 (ftype 60) with imatrix (62 x 512 tokens of calib_corpus, heldout excluded):
+           blk.4..39 ffn_{gate,up,down}_exps -> AIF20 (108 tensors); blk.0..3, MTP blk.40, attention, shared
+           experts, router, embeddings, output copied byte for byte.
+           File 6,731,757,472 B  (K108-v3: 6,762,819,840 B)
+Patch    : patches/03_aif20.patch (21 files, +564), applied by setup_and_build.ps1 after 01 + 02.
+
+Gate                                     Result                                                    Verdict
+---------------------------------------  --------------------------------------------------------  -------
+CPU ref (test-aif20)                     vec_dot vs float ref 5.7e-9; dp4a-lane emulation 0 mism.   PASS
+                                         rel RMSE 0.345 (4-level floor ~0.34; Q2_K 0.313 @2.625bpw)
+CUDA vs CPU (test-backend-ops)           MUL_MAT_ID 12/12 (n=1,2,3,8 mmvq; n=9,32 cuBLAS), MUL_MAT 5/5 PASS
+ptxas: plain decode mmvq (ncols 1)       44-56 regs, 0 spill, 0 stack                               PASS
+ptxas: all 38 AIF20 instantiations       0 spill everywhere; fused GLU / multi-col variants 71-254   note
+                                         regs (same pattern as stock IQ2_XXS: 44-101 at ncols 1)
+smem                                     vec_dot uses 0; generic mmvq cross-warp reduction only      PASS
+ncu roofline (dram >= 75%, local ld 0)   NOT RUN - ncu crashes on this machine (0xC0000409)           n/a
+Speed (5-round median, MTP d2, c8192)    K120-AIF20 119.21 tok/s vs K108-v3 112.15 (+6.3%),          PASS
+                                         both resident, > 115
+EN PPL (same sm86 binary, MTP off)       K120-AIF20 9.240  vs K108-v3 8.039  (gate < 8.08)            FAIL
+
+Caveats
+ - Part of the decode gain is MTP acceptance (62.6% -> 67.7%), not only cheaper expert GEMV.
+ - Prefill drops 496 -> 272 tok/s: AIF20 has no MMQ path, prefill uses dequant -> cuBLAS F16.
+ - Other quality: EN KLD 1.100 vs 0.972, EN top-1 56.5% vs 60.1%, code PPL 1.493 vs 1.390, copy 12/12 vs 11/12,
+   eval 32/40 vs 36/40 (McNemar vs K108-v2: p = 0.12, not significant).
+ - Root cause of the PPL miss: 4-level scalar codes at 2.25 bpw lose more than 12 extra experts recover.
+
+STAGE 2 OVERALL: FAIL (speed PASS, quality FAIL)
+Files: stage2_results.txt, stage2_quality.txt, logs\ptxas_raw_mmvq.txt, logs\ptxas_stage2_convert.txt,
+       logs\test_backend_ops_aif20.txt, logs\quantize_k120_aif20.log, data\imatrix_k120_en.gguf
+
+== Hybrid layer allocation (2026-12-11) ==
+Sensitivity sweep (K112-v3 base, one 6-layer group AIF20 at a time, dPPL vs 7.538): 22-27 +0.148 | 16-21 +0.166 | 28-33 +0.226 | 10-15 +0.436 | 4-9 +0.516 | 34-39 +0.529  (stage2_sweep.txt)
+K112-AIF20h = K112-v3 with AIF20 on blk.16..28 ffn_*_exps (13 layers, 39 tensors), 6,750,499,584 B (K108-v3 6,762,819,840 B)
+  speed : 110.41 tok/s median (K108-v3 110.19), prefill 374.9, accept 64.7%, resident  -> SPEED GATE FAIL (<115)
+  quality: EN KLD 0.9654 top1 59.7% EN PPL 7.907 (K108-v3_sm86 8.039), code PPL 1.422, copy 11/12, eval 34/40 -> S2Q PASS
+Verdict: no single model passes both gates. Speed needs about K120 (all 36 layers AIF20, 119.2 tok/s, PPL 9.24); quality only holds with about 13 AIF20 layers (K112 class, 110 tok/s).
+STAGE 2 (hybrid): FAIL (quality PASS, speed FAIL)
+
+K116-AIF20h = K116-v3 (7,096,006,016 B) with AIF20 on blk.10..33 ffn_*_exps (24 layers, 72 tensors), 6,753,908,032 B (K108-v3 6,762,819,840 B), imatrix_k116_en.gguf
+  speed : 115.22 tok/s median (rounds 116.46/115.22/112.45/115.49/112.85; K108-v3 109.57), prefill 305.1, accept 66.4%, resident -> SPEED GATE PASS (margin +0.2, within round-to-round noise)
+  quality: EN KLD 1.0159 top1 58.9% EN PPL 8.416 (K108-v3_sm86 8.039), code PPL 1.453, copy 11/12, eval 36/40 -> S2Q FAIL
+Frontier at the K108-v3 size budget (decode tok/s / EN PPL): K112-AIF20h 110.4 / 7.907 | K116-AIF20h 115.2 / 8.416 | K120-AIF20 119.2 / 9.240
+STAGE 2 (hybrid K116): FAIL (speed PASS, quality FAIL) - no point on the frontier meets both >115 tok/s and EN PPL < 8.08
+
+== FINAL (2026-12-11) ==
+STAGE 2: FAIL - recorded. Gates cannot be met together at the K108-v3 size budget with AIF20 (2.25 bpw):
+  speed >115 tok/s needs >=24 AIF20 layers (K116+), EN PPL < 8.08 holds only up to ~13 layers (K112).
+Deliverables kept: patches/03_aif20.patch (21 files, +611/-4; AIF20 type, CPU+CUDA vec_dot, fp16 dequant, imatrix quantizer,
+  AIF25_V3 slab-dequant source path for llama-quantize, LLAMA_AIF20_FIRST/LAST/LAYERS layer selection, test-aif20, test-backend-ops cases).
+  Verified: 01 + 02 + 03 apply cleanly on 3cd81237 and reproduce src exactly.
+Best models: K112-AIF20h (quality-leaning, 110.4 tok/s / PPL 7.907), K116-AIF20h (speed-leaning, 115.2 tok/s / PPL 8.416).

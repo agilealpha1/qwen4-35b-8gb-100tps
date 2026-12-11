@@ -1,0 +1,14 @@
+﻿Stage 2 - AIF20 2.25 bpw MoE experts (K116-AIF20h) vs K108-v3 (AIF25_V3), same sm86-custom binary
+date     : 2026-12-11 11:11 | NVIDIA GeForce RTX 3070 Ti Laptop GPU, 621.24, 8192 MiB | idle GPU memory before the runs: 654 MiB
+build    : llamAmpere v0.8.2.2 (3cd81237d9b6f762f9639137d80589cd244ad566) + 01_vram_floor.patch, 02_topk_moe_masked128.patch | built 2026-12-10 20:10 | sm_86 only | -j 4 | Cuda compilation tools, release 12.9, V12.9.86 | Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35230 for x64
+workload : 5 round(s) of 6 prompts x 256 tokens per server load (decode/prefill/accept = median of rounds), temp 0.6, seed 42 | -ngl 99 --fit off -fitt 300 | Top-8 | MTP d=2 (n-min-adaptive 1) | PIPESTOP 0.95 NMAX 2
+
+gate server       model       ctx resident  topkF decode t/s  prefill accept%  peakVRAM margins   PASS   per-prompt decode / status
+------------------------------------------------------------------------------------------------------------------------------------------
+B    sm86-custom  K108-v3    8192     True   True     109.57    476.2    61.9      7323           PASS   rounds 111.79/110.49/107.74/108.34/109.57 (min 107.74 max 111.79)
+S2   sm86-custom  K116-AIF20h   8192     True   True     115.22    305.1    66.4      7306           PASS   rounds 116.46/115.22/112.45/115.49/112.85 (min 112.45 max 116.46)
+
+G0 [sm86-custom] banner present and no 800 MiB margin: PASS
+B K108-v3 c8192 baseline (resident) | S2 K116-AIF20h c8192 resident & > 115 tok/s & > baseline
+STAGE 2 SPEED GATE: PASS
+total time 3.3 min

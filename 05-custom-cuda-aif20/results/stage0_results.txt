@@ -1,0 +1,22 @@
+﻿Stage 0 - llamAmpere v0.8.2.2 sm_86 custom build + 01_vram_floor.patch
+date     : 2026-12-10 20:08 | NVIDIA GeForce RTX 3070 Ti Laptop GPU, 621.24, 8192 MiB | idle GPU memory before the runs: 563 MiB
+build    : llamAmpere v0.8.2.2 (3cd81237d9b6f762f9639137d80589cd244ad566) + 01_vram_floor.patch, 02_topk_moe_masked128.patch | built 2026-12-10 19:58 | sm_86 only | -j 4 | Cuda compilation tools, release 12.9, V12.9.86 | Microsoft(R) C/C++ Optimizing Compiler Version 19.44.35230 for x64
+workload : 5 round(s) of 6 prompts x 256 tokens per server load (decode/prefill/accept = median of rounds), temp 0.6, seed 42 | -ngl 99 --fit off -fitt 300 | Top-8 | MTP d=2 (n-min-adaptive 1) | PIPESTOP 0.95 NMAX 2
+
+gate server       model       ctx resident  topkF decode t/s  prefill accept%  peakVRAM margins   PASS   per-prompt decode / status
+------------------------------------------------------------------------------------------------------------------------------------------
+G1   sm86-custom  K108-v3    8192     True  False     109.18    449.6    61.8      7226           PASS   rounds 111.85/106.45/109.94/107.83/109.18 (min 106.45 max 111.85)
+G2   sm86-custom  K108-v3   16384     True  False     108.17    466.2    62.6      7279           PASS   rounds 108.43/108.38/107.73/107.85/108.17 (min 107.73 max 108.43)
+G3   sm86-custom  K112-v3    8192     True  False     105.28    440.1      64      7375           PASS   rounds 106.99/105.28/107.21/103.44/104.26 (min 103.44 max 107.21)
+G1   sm86-noTopK  K108-v3    8192     True  False     101.77    406.9    62.7      7221           ctrl   rounds 101.73/101.77/101.99/103.59/101.74 (min 101.73 max 103.59)
+G2   sm86-noTopK  K108-v3   16384     True  False     101.44      426    63.7      7275           ctrl   rounds 100.41/101.75/101.58/100.73/101.44 (min 100.41 max 101.75)
+G3   sm86-noTopK  K112-v3    8192     True  False     100.49    417.1    63.3      7379           ctrl   rounds 100.19/101.53/100.49/98.72/100.89 (min 98.72 max 101.53)
+
+Stage 1 A/B G1 K108-v3 c8192: fused top-k 109.18 vs unfused 101.77 tok/s -> +7.3% decode, prefill 449.6 vs 406.9
+Stage 1 A/B G2 K108-v3 c16384: fused top-k 108.17 vs unfused 101.44 tok/s -> +6.6% decode, prefill 466.2 vs 426
+Stage 1 A/B G3 K112-v3 c8192: fused top-k 105.28 vs unfused 100.49 tok/s -> +4.8% decode, prefill 440.1 vs 417.1
+
+G0 [sm86-custom] banner present and no 800 MiB margin: PASS
+G1 K108-v3 c8192 resident & >= 108 tok/s | G2 K108-v3 c16384 resident & > 100 | G3 K112-v3 c8192 resident & > 105
+STAGE 0 OVERALL: PASS
+total time 10.3 min

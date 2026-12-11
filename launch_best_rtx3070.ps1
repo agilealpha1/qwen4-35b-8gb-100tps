@@ -1,38 +1,49 @@
 # =============================================================================
-# launch_best_rtx3070.ps1 - RTX 3070 Ti 8GB Launcher (llamAmpere v0.8.2.2)
+# launch_best_rtx3070.ps1 - RTX 3070 Ti 8GB Launcher (llamAmpere sm86-custom / v0.8.2.2)
 #
-#   .\launch_best_rtx3070.ps1                 # K108-v3  : Full Top-8, MTP d=2, ctx 8192  (108.55 tok/s, 6.76 GB 100% GPU)
-#   .\launch_best_rtx3070.ps1 -Mode lossless  # Lossless : Unpruned 2.9bpw + moe_seed.mcs, ctx 32768 (40/40, ~62 tok/s)
+#   .\launch_best_rtx3070.ps1                 # K112-AIF20h : Quality-leaning hybrid (110.4 tok/s, PPL 7.907, 8K)
+#   .\launch_best_rtx3070.ps1 -Mode k116      # K116-AIF20h : Speed-leaning hybrid   (115.2 tok/s, 36/40 eval, 8K)
+#   .\launch_best_rtx3070.ps1 -Mode k108      # K108-v3     : Stock v0.8.2.2 / sm86  (108.55 tok/s, 8K)
+#   .\launch_best_rtx3070.ps1 -Mode lossless  # Lossless    : Unpruned 2.9bpw + moe_seed.mcs (40/40, 32K)
 #
 # OpenAI-compatible API & Web UI: http://127.0.0.1:8080
 # =============================================================================
 param(
-    [ValidateSet('k108', 'lossless')]
-    [string]$Mode = 'k108',
+    [ValidateSet('k112', 'k116', 'k108', 'lossless')]
+    [string]$Mode = 'k112',
     [int]$Port = 8080,
     [int]$Ctx = 0
 )
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
-$Server = Join-Path $Root 'bin\v0.8.2.2\llamampere-v0.8.2.2-windows-x86_64-cuda12-server\llama-server.exe'
-if (-not (Test-Path $Server)) {
-    $Server = Join-Path $Root 'bin\v0.8.1.2\llamampere-v0.8.1.2-windows-x86_64-cuda12-server\llama-server.exe'
-}
+
+$ServerCandidates = @(
+    (Join-Path $Root 'bin\sm86\llama-server.exe'),
+    (Join-Path (Split-Path $Root -Parent) 'llamAmpere-custom\bin\sm86\llama-server.exe'),
+    (Join-Path $Root 'bin\v0.8.2.2\llamampere-v0.8.2.2-windows-x86_64-cuda12-server\llama-server.exe'),
+    (Join-Path $Root 'bin\v0.8.1.2\llamampere-v0.8.1.2-windows-x86_64-cuda12-server\llama-server.exe')
+)
+$Server = $ServerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+
 $Ple  = Join-Path $Root 'models\qwen4_ple_iq4_nl.gguf'
 $Seed = Join-Path $Root 'prune_en\moe_seed.mcs'
 if (-not (Test-Path $Seed)) { $Seed = Join-Path $Root '02-expert-pruning\moe_seed.mcs' }
 
-if (-not (Test-Path $Server)) { throw "Missing llamAmpere server under $Root\bin" }
-if (-not (Test-Path $Ple))    { throw "Missing PLE N-gram table: $Ple" }
+if (-not $Server)           { throw "Missing llama-server.exe under $Root\bin (build 05-custom-cuda-aif20 for k112/k116 or download v0.8.2.2 for k108/lossless)." }
+if (-not (Test-Path $Ple))  { throw "Missing PLE N-gram table: $Ple" }
 
-# Pre-flight idle VRAM check so K108-v3 stays 100% resident on GPU
+# Prepend CUDA 12 runtime bin for custom sm_86 builds + System32 for nvidia-smi
+$cudaDir = Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA' -Directory -Filter 'v12.*' -ErrorAction SilentlyContinue |
+           Sort-Object Name -Descending | Select-Object -First 1
+if ($cudaDir) { $env:PATH = "$($cudaDir.FullName)\bin;$env:PATH" }
 $env:PATH = "C:\Windows\Sysnative;C:\Windows\System32;$env:PATH"
+
 try {
     $idleVram = [int]((& nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | Select-Object -First 1).Trim())
     Write-Host "== Server: $Server" -ForegroundColor Gray
     Write-Host "== Idle GPU VRAM before launch: $idleVram MiB" -ForegroundColor Gray
-    if ($Mode -eq 'k108' -and $idleVram -gt 750) {
-        Write-Warning "Idle VRAM is $idleVram MiB (> 750 MiB). Close browsers/Electron apps so K108-v3 stays 100% on GPU."
+    if ($Mode -in @('k112', 'k116', 'k108') -and $idleVram -gt 750) {
+        Write-Warning "Idle VRAM is $idleVram MiB (> 750 MiB). Close browsers/Electron apps so the model stays 100% on GPU."
     }
 } catch {
     Write-Warning "Could not query nvidia-smi for idle VRAM check."
@@ -46,6 +57,36 @@ $savedEnv = @{
 
 try {
     switch ($Mode) {
+        'k112' {
+            $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-K112-AIF20h.gguf'
+            $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }
+            $env:LLAMA_Q4S_PIPESTOP      = '0.95'
+            $env:LLAMA_Q4S_PIPESTOP_NMAX = '2'
+            Remove-Item Env:LLAMA_MOE_CACHE_SEED -ErrorAction SilentlyContinue
+            $SrvArgs = @(
+                '-m', $Model, '--ple', $Ple,
+                '--host', '127.0.0.1', '--port', "$Port",
+                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '300',
+                '-np', '1', '-fa', 'on', '-ctk', 'sjkvarn4', '-ctv', 'sjkvarn4',
+                '--spec-draft-n-max', '2', '--spec-draft-n-min-adaptive', '1'
+            )
+            Write-Host "== Launching K112-AIF20h (13-layer AIF20 hybrid, MTP d=2, ctx $UseCtx | 110.4 tok/s, PPL 7.907, 100% GPU)" -ForegroundColor Green
+        }
+        'k116' {
+            $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-K116-AIF20h.gguf'
+            $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }
+            $env:LLAMA_Q4S_PIPESTOP      = '0.95'
+            $env:LLAMA_Q4S_PIPESTOP_NMAX = '2'
+            Remove-Item Env:LLAMA_MOE_CACHE_SEED -ErrorAction SilentlyContinue
+            $SrvArgs = @(
+                '-m', $Model, '--ple', $Ple,
+                '--host', '127.0.0.1', '--port', "$Port",
+                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '300',
+                '-np', '1', '-fa', 'on', '-ctk', 'sjkvarn4', '-ctv', 'sjkvarn4',
+                '--spec-draft-n-max', '2', '--spec-draft-n-min-adaptive', '1'
+            )
+            Write-Host "== Launching K116-AIF20h (24-layer AIF20 hybrid, MTP d=2, ctx $UseCtx | 115.2 tok/s, 36/40 eval, 100% GPU)" -ForegroundColor Green
+        }
         'k108' {
             $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-K108-v3.gguf'
             $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }
@@ -55,11 +96,11 @@ try {
             $SrvArgs = @(
                 '-m', $Model, '--ple', $Ple,
                 '--host', '127.0.0.1', '--port', "$Port",
-                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '500',
+                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '300',
                 '-np', '1', '-fa', 'on', '-ctk', 'sjkvarn4', '-ctv', 'sjkvarn4',
                 '--spec-draft-n-max', '2', '--spec-draft-n-min-adaptive', '1'
             )
-            Write-Host "== Launching K108-v3 + v0.8.2.2 (Full Top-8, MTP d=2, ctx $UseCtx | 108.55 tok/s, 100% GPU)" -ForegroundColor Green
+            Write-Host "== Launching K108-v3 (Full Top-8, MTP d=2, ctx $UseCtx | 108.55 tok/s, 100% GPU)" -ForegroundColor Green
         }
         'lossless' {
             $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-8GB-2.9bpw.gguf'
@@ -78,7 +119,7 @@ try {
     }
 
     if (-not (Test-Path $Model)) { throw "Missing model file: $Model" }
-    Write-Host "   API & Web UI: http://127.0.0.1:$Port  (watch startup log for 'keeping routed experts on GPU')" -ForegroundColor Gray
+    Write-Host "   API & Web UI: http://127.0.0.1:$Port" -ForegroundColor Gray
     & $Server @SrvArgs
 } finally {
     foreach ($k in $savedEnv.Keys) {
