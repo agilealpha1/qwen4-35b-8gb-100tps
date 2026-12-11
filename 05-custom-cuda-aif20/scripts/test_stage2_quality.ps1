@@ -1,7 +1,7 @@
 # =============================================================================
 # test_stage2_quality.ps1 - Stage 2 quality gate: EN PPL of the AIF20 model vs K108-v3, same sm86-custom binary
 #
-#   cd C:\hackpapers\llamAmpere-custom
+#   cd 05-custom-cuda-aif20\scripts
 #   powershell -ExecutionPolicy Bypass -File .\test_stage2_quality.ps1
 #
 # Same harness and flags as llamAmpere-bench\prune_en\run_phase5.ps1 quality stage: MTP off (--spec-type none),
@@ -19,8 +19,8 @@ param(
     [switch]  $ReportOnly,               # skip the measurements, rebuild the report from quality\*.json
     [int]     $Port      = 8094,
     [int]     $FitTarget = 500,
-    [string]  $BenchDir  = 'C:\hackpapers\llamAmpere-bench',
-    [string]  $Py        = 'C:\hackpapers\Video Projects\tools\windows-production\venv\Scripts\python.exe'
+    [string]  $BenchDir  = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    [string]  $Py        = 'python'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'

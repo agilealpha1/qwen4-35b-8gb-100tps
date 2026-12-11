@@ -14,11 +14,11 @@
 param(
     [string[]]$Groups    = @('4-9', '10-15', '16-21', '22-27', '28-33', '34-39'),
     [string]  $Base      = 'K112-v3',
-    [string]  $Imatrix   = 'C:\hackpapers\llamAmpere-custom\data\imatrix_k112_en.gguf',
+    [string]  $Imatrix   = (Join-Path $PSScriptRoot 'data\imatrix_k112_en.gguf'),
     [switch]  $KeepModels,
     [int]     $Port      = 8094,
-    [string]  $BenchDir  = 'C:\hackpapers\llamAmpere-bench',
-    [string]  $Py        = 'C:\hackpapers\Video Projects\tools\windows-production\venv\Scripts\python.exe'
+    [string]  $BenchDir  = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    [string]  $Py        = 'python'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'

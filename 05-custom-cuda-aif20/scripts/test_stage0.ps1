@@ -1,7 +1,7 @@
 ﻿# =============================================================================
 # test_stage0.ps1 - Stage 0 gate: sm_86 custom build + 01_vram_floor.patch
 #
-#   cd C:\hackpapers\llamAmpere-custom
+#   cd 05-custom-cuda-aif20\scripts
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\test_stage0.ps1                 # 3 gated runs with bin\sm86\llama-server.exe  (~15 min)
 #   .\test_stage0.ps1 -Control        # also run the same 3 configs on the stock v0.8.2.2 release (A/B)
@@ -28,8 +28,8 @@ param(
     [int]   $FitTarget   = 300,
     [int]   $SpeedTokens = 256,
     [int]   $Port        = 8095,
-    [string]$ModelDir    = 'C:\hackpapers\llamAmpere-bench\models',
-    [string]$StockServer = 'C:\hackpapers\llamAmpere-bench\bin\v0.8.2.2\llamampere-v0.8.2.2-windows-x86_64-cuda12-server\llama-server.exe'
+    [string]$ModelDir    = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'models'),
+    [string]$StockServer = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'bin\v0.8.2.2\llamampere-v0.8.2.2-windows-x86_64-cuda12-server\llama-server.exe')
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference    = 'SilentlyContinue'

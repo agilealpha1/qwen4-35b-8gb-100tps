@@ -20,11 +20,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(r"C:\hackpapers\llamAmpere-bench")
+ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT / "models"
-PRUNE_DIR = ROOT / "prune_en"
-OUT_DIR = PRUNE_DIR / "outputs"
-CUSTOM_SERVER = Path(r"C:\hackpapers\llamAmpere-custom\bin\sm86\llama-server.exe")
+PRUNE_DIR = ROOT / "02-expert-pruning"
+OUT_DIR = Path(__file__).resolve().parent / "outputs"
+CUSTOM_SERVER = ROOT / "bin" / "sm86" / "llama-server.exe"
 PLE_FILE = MODELS_DIR / "qwen4_ple_iq4_nl.gguf"
 PORT = 8095
 

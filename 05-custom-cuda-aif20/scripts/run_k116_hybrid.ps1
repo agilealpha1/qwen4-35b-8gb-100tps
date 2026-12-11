@@ -1,9 +1,12 @@
 # Stage 2 hybrid K116: prune K116-v3 -> imatrix -> AIF20 on $Layers -> speed gate -> PPL gate
-param([string]$Layers = '10-33')
+param(
+    [string]$Layers = '10-33',
+    [string]$Bench  = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    [string]$Py     = 'python'
+)
 $ErrorActionPreference = 'Continue'
 $Root = $PSScriptRoot; Set-Location $Root
-$Bench = 'C:\hackpapers\llamAmpere-bench'; $M = "$Bench\models"; $Pe = "$Bench\prune_en"
-$Py  = 'C:\hackpapers\Video Projects\tools\windows-production\venv\Scripts\python.exe'
+$M = "$Bench\models"; $Pe = "$Bench\02-expert-pruning"
 $Bin = "$Root\bin\sm86"; $Ple = "$M\qwen4_ple_iq4_nl.gguf"
 $cuda = (Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA' -Directory -Filter 'v12.*' | Sort-Object Name -Descending | Select-Object -First 1).FullName
 $env:Path = "$cuda\bin;$env:Path"

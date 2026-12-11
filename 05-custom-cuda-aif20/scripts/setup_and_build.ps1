@@ -1,7 +1,7 @@
 # =============================================================================
 # setup_and_build.ps1 - Stage 0: minimal Windows sm_86 toolchain + llamAmpere v0.8.2.2 + 01_vram_floor.patch
 #
-#   cd C:\hackpapers\llamAmpere-custom
+#   cd 05-custom-cuda-aif20\scripts
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\setup_and_build.ps1 -Install        # once: VS 2022 Build Tools (VC only), CUDA 12.9, CMake, Ninja (UAC prompts)
 #   .\setup_and_build.ps1                 # clone (if missing) + patch + configure + build sm_86 only (-j 4)
