@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-colab_recover_k108.py - End-to-end Colab A100/H100 recovery pipeline for Qwen4-35B-A3B K=108 (v3)
+colab_recover_k108.py - End-to-end Colab A100/H100 recovery pipeline for Qwen4-35B-A3B (default K=112, supports K=108/112/116)
 Matches exact HuggingFace Qwen/Qwen4-35B-A3B tensor names:
   - model.language_model.layers.{0..39}.mlp.{experts.down_proj, experts.gate_up_proj, gate.weight}
   - mtp.layers.0.mlp.{experts.down_proj, experts.gate_up_proj, gate.weight}  (mapped to blk.40)
 
 Steps:
-  1. Stream-slice Qwen/Qwen4-35B-A3B BF16 safetensors shard-by-shard -> K=108 (~34 GB BF16, zero GPU VRAM)
-  2. Recover with QLoRA (r=32 on attention + shared experts) + full router unfreeze on balanced English prose + Python + Math
+  1. Stream-slice Qwen/Qwen4-35B-A3B BF16 safetensors shard-by-shard -> K=112 (~35 GB BF16, zero GPU VRAM)
+  2. Recover with QLoRA/BF16 LoRA (r=32 on attention + Gated DeltaNet + shared experts) + full router unfreeze
   3. Merge LoRA + routers back into BF16 on CPU RAM
-  4. Convert & quantize via JakeATX/llamAmpere to ~6.76 GB GGUF ready for local RTX 3070 Ti 8GB
+  4. Convert & quantize via JakeATX/llamAmpere (AIF25_V3), then apply 05-custom-cuda-aif20 hybrid quantization
+     (LLAMA_AIF20_LAYERS="16-28" for K112-AIF20h -> 6.75 GB, 100% resident on 8 GB RTX 3070 Ti @ 110+ tok/s)
 """
 import argparse
 import gc
@@ -25,12 +26,17 @@ from huggingface_hub import hf_hub_download
 from safetensors.torch import load_file, save_file
 
 HF_REPO = "Qwen/Qwen4-35B-A3B"
-K_KEEP = 108
+DEFAULT_K_KEEP = 112
 
 
-def slice_bf16(stats_path: Path, out_dir: Path) -> None:
+def slice_bf16(stats_path: Path, out_dir: Path, k_keep: int = DEFAULT_K_KEEP) -> None:
     stats = json.loads(stats_path.read_text(encoding="utf-8"))
-    keep_lists = stats["keep"][str(K_KEEP)]
+    if str(k_keep) not in stats.get("keep", {}):
+        raise KeyError(
+            f"K={k_keep} not found in {stats_path} (available: {list(stats.get('keep', {}).keys())}). "
+            "Use expert_stats_v3.json for K=108/112 or expert_stats_v3_k120.json for K=116/120."
+        )
+    keep_lists = stats["keep"][str(k_keep)]
     out_dir.mkdir(parents=True, exist_ok=True)
 
     for fname in [
@@ -49,7 +55,7 @@ def slice_bf16(stats_path: Path, out_dir: Path) -> None:
     index = json.loads(idx_path.read_text(encoding="utf-8"))
     weight_map = index["weight_map"]
     shards = sorted(set(weight_map.values()))
-    print(f"== Slicing {len(shards)} shards ({len(weight_map)} tensors) -> K={K_KEEP}", flush=True)
+    print(f"== Slicing {len(shards)} shards ({len(weight_map)} tensors) -> K={k_keep}", flush=True)
 
     trunk_re = re.compile(r"model\.language_model\.layers\.(\d+)\.")
     new_weight_map = {}
@@ -94,14 +100,14 @@ def slice_bf16(stats_path: Path, out_dir: Path) -> None:
             pass
         print(f"  [{s_idx:2d}/{len(shards)}] {shard_name}  cumulative={total_bytes/1e9:.2f} GB", flush=True)
 
-    # Update config.json num_experts -> 108
+    # Update config.json num_experts -> k_keep
     cfg_path = out_dir / "config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     for root_dict in [cfg, cfg.get("text_config", {})]:
         if isinstance(root_dict, dict):
             for key in ["num_experts", "n_routed_experts"]:
                 if key in root_dict:
-                    root_dict[key] = K_KEEP
+                    root_dict[key] = k_keep
     cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
     index["weight_map"] = new_weight_map
@@ -110,7 +116,7 @@ def slice_bf16(stats_path: Path, out_dir: Path) -> None:
     print(f"== Sliced BF16 model ready at {out_dir} ({total_bytes/1e9:.2f} GB)", flush=True)
 
 
-def train_recovery(sliced_dir: Path, adapter_dir: Path, max_steps: int, seq_len: int) -> None:
+def train_recovery(sliced_dir: Path, adapter_dir: Path, max_steps: int, seq_len: int, k_keep: int = DEFAULT_K_KEEP) -> None:
     from datasets import load_dataset
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from torch.utils.data import Dataset
@@ -138,7 +144,7 @@ def train_recovery(sliced_dir: Path, adapter_dir: Path, max_steps: int, seq_len:
 
     vram_gb = torch.cuda.get_device_properties(0).total_memory / 1e9
     use_4bit = vram_gb < 70.0
-    print(f"== Loading sliced K={K_KEEP} model (VRAM={vram_gb:.1f} GB, 4bit={use_4bit})", flush=True)
+    print(f"== Loading sliced K={k_keep} model (VRAM={vram_gb:.1f} GB, 4bit={use_4bit})", flush=True)
 
     load_kwargs = {"device_map": "auto", "trust_remote_code": True}
     if use_4bit:
@@ -207,21 +213,22 @@ def train_recovery(sliced_dir: Path, adapter_dir: Path, max_steps: int, seq_len:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stats", default="/content/expert_stats_v3.json")
-    ap.add_argument("--work-dir", default="/content/qwen4_k108")
+    ap.add_argument("--k", type=int, default=DEFAULT_K_KEEP, help="Number of surviving experts per layer (112 recommended for K112-AIF20h; also supports 108, 116)")
+    ap.add_argument("--stats", default="/content/expert_stats_v3.json", help="expert_stats_v3.json (K=108/112) or expert_stats_v3_k120.json (K=116/120)")
+    ap.add_argument("--work-dir", default="", help="Working directory (defaults to /content/qwen4_k<K>)")
     ap.add_argument("--steps", type=int, default=1200)
     ap.add_argument("--seq-len", type=int, default=1024)
     ap.add_argument("--stage", choices=["all", "slice", "train"], default="all")
     args = ap.parse_args()
 
-    work = Path(args.work_dir)
-    sliced = work / f"Qwen4-35B-A3B-EN-K{K_KEEP}-v3-BF16"
-    adapter = work / f"k{K_KEEP}_v3_adapter"
+    work = Path(args.work_dir) if args.work_dir else Path(f"/content/qwen4_k{args.k}")
+    sliced = work / f"Qwen4-35B-A3B-EN-K{args.k}-v3-BF16"
+    adapter = work / f"k{args.k}_v3_adapter"
 
     if args.stage in ("all", "slice"):
-        slice_bf16(Path(args.stats), sliced)
+        slice_bf16(Path(args.stats), sliced, args.k)
     if args.stage in ("all", "train"):
-        train_recovery(sliced, adapter, args.steps, args.seq_len)
+        train_recovery(sliced, adapter, args.steps, args.seq_len, args.k)
 
 
 if __name__ == "__main__":

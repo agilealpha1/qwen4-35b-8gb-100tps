@@ -200,6 +200,21 @@ Sweeping 6 layers of `AIF20` at a time on `K112-v3` (baseline EN PPL `7.538`) sh
 
 **Boundary conclusion:** Under the `6.76 GB` size budget, 2.25 bpw 4-level scalar quantization (`AIF20`) forms a clean Pareto frontier—clearing `>115 tok/s` requires ≥24 AIF20 layers (`K116-AIF20h`), while holding `EN PPL < 8.08` caps AIF20 at ~13 middle layers (`K112-AIF20h`, `7.907`). Because `AIF20` falls back to dequant→cuBLAS F16 during prefill (no MMQ path), `K112-AIF20h` is also **+26.9% faster on 1.8K-token prefill** (`1,300.6` vs `1,025.0 tok/s`), making it the recommended daily driver.
 
+### 7.2 Ablation: Pruned Hybrid (`K112/K116-AIF20h`) vs. Unpruned Ultra-Low-Bit (`Full256-IQ1_S`, 1.56 bpw)
+
+To test whether keeping **all 256 routed experts** at extreme 1.56 bpw (`IQ1_S` with 64-chunk imatrix + `IQ3_XXS` dense layers, `19.81 GB` with inline `Q2_K` PLE) can beat expert pruning at the 8 GB VRAM budget, we benchmarked `Qwen4-35B-A3B-Full256-IQ1_S-8GB.gguf` on the exact same RTX 3070 Ti 8 GB laptop and `sm_86` server:
+
+| Metric | `Full256-IQ1_S-8GB` (256e · 1.56 bpw) | **`K112-AIF20h`** (112e · 13L AIF20) | **`K116-AIF20h`** (116e · 24L AIF20) | `Unpruned 2.9bpw` (Lossless) |
+| :--- | :---: | :---: | :---: | :---: |
+| **8 GB VRAM Resident?** | **No** (6 GB host experts + 3.8 GB GPU cache) | **Yes (100% GPU)** | **Yes (100% GPU)** | No (RAM + GPU cache) |
+| **3-Round Decode (temp=0.6)** | `78.83 tok/s` (`60.9%` accept) | **`106.69 tok/s`** (`110.4` cold) | **`105.18 tok/s`** (`115.2` cold) | `62.19 tok/s` |
+| **20-Prompt Practical Decode** | `84.84 tok/s` (`89.58` @ `-ub 4096`) | **`115.06 tok/s`** | **`120.28 tok/s`** | `52.08 tok/s` |
+| **1.8K Long Prefill** | `559.5 tok/s` (`-ub 512`) | **`1,300.6 tok/s`** | `1,025.0 tok/s` | — |
+| **40-Item Held-Out Eval** | **`24 / 40` (`60.0%`)** | **`34 / 40` (`85.0%`)** | **`36 / 40` (`90.0%`)** | **`40 / 40` (`100%`)** |
+| └─ Num / Word / Age / Python | `9/12` · `9/10` · **`1/6`** · **`5/12`** | `11/12` · `9/10` · `5/6` · `9/12` | `11/12` · `8/10` · `6/6` · **`11/12`** | `12/12` · `10/10` · `6/6` · `12/12` |
+
+**Takeaway:** At an 8 GB VRAM ceiling, **allocating bits to fewer calibrated experts (`2.25–2.56 bpw`, `K=112–116`) decisively outperforms spreading 1.56 bpw across all 256 experts**: `K112/K116-AIF20h` deliver **+35–42% faster decode**, **+10–12 points higher accuracy** (`34–36/40` vs `24/40`, avoiding `IQ1_S`'s collapse on age reasoning `1/6` and Python syntax `5/12`), and true 100% GPU residency with zero 6 GB host-RAM expert arena.
+
 ---
 
 ## 8. Workspace Files & Reproducibility
