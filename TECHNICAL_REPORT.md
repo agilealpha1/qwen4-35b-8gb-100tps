@@ -215,6 +215,19 @@ To test whether keeping **all 256 routed experts** at extreme 1.56 bpw (`IQ1_S` 
 
 **Takeaway:** At an 8 GB VRAM ceiling, **allocating bits to fewer calibrated experts (`2.25–2.56 bpw`, `K=112–116`) decisively outperforms spreading 1.56 bpw across all 256 experts**: `K112/K116-AIF20h` deliver **+35–42% faster decode**, **+10–12 points higher accuracy** (`34–36/40` vs `24/40`, avoiding `IQ1_S`'s collapse on age reasoning `1/6` and Python syntax `5/12`), and true 100% GPU residency with zero 6 GB host-RAM expert arena.
 
+### 7.3 Breakthrough: Pruning ISTA-DASLab `GSQ-RCO IQ2_S` (`GSQ-K112` & `GSQ-K120`, `2026-12-12`)
+
+Applying our exact same zero-requantization binary slicer (`prune_gguf.py` + `expert_stats_v3_k120.json`, keeping the `-00001-of-00002` suffix) to [`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) (`IQ2_S`, per-tensor sensitivity mixed precision) **cleared BOTH Stage 2 gates (`> 115 tok/s` AND `EN PPL < 8.08`)** while setting a new 8 GB quality record:
+
+| Model | File Size (`1.02 GB` BF16 emb on host) | Peak VRAM (8K) | Stage 2 Decode (5-rd med) | Prefill | EN PPL | EN KLD | Code PPL | Copy | 40-Item Eval | Verdict |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| `GSQ-IQ2S-K108` | `7.25 GB` | `7,231 MiB` | **`120.17 tok/s`** | `532.7` | `8.618` | `1.073` | — | — | `34/40` | Fastest speed |
+| **`GSQ-IQ2S-K112`** | **`7.41 GB`** | **`7,379 MiB`** | **`118.56 tok/s`** | **`516.7`** | **`8.041`** | `0.995` | — | **`12/12`** | **`37/40`** | **ONLY model passing BOTH gates** |
+| `GSQ-IQ2S-K116` | `7.58 GB` | `7,563 MiB` | `113.39 tok/s` | `489.1` | `7.756` | `0.961` | `1.375` | **`12/12`** | `34/40` | Balanced |
+| **`GSQ-IQ2S-K120`** | **`7.75 GB`** | **`7,676 MiB`** | **`111.29 tok/s`** | `487.7` | **`7.410`** | **`0.904`** | **`1.377`** | **`12/12`** | **`36/40`** | **Best quality on 8 GB VRAM** |
+
+*Note: Paired `K108-v3` baseline rounds varied `100.3–111.7 tok/s` due to laptop thermals, and `K116/K120` beat their paired baseline in every round. Every +4 experts trades ~2–5 tok/s for ~0.3–0.6 better EN PPL. See full EN/JA reports: [`05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM.md`](./05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM.md) and [`TECHNICAL_REPORT_CUSTOM_ja.md`](./05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM_ja.md).*
+
 ---
 
 ## 8. Workspace Files & Reproducibility

@@ -1,7 +1,9 @@
 # =============================================================================
 # launch_best_rtx3070.ps1 - RTX 3070 Ti 8GB Launcher (llamAmpere sm86-custom / v0.8.2.2)
 #
-#   .\launch_best_rtx3070.ps1                 # K112-AIF20h : Quality-leaning hybrid (110.4 tok/s, PPL 7.907, 8K)
+#   .\launch_best_rtx3070.ps1                 # GSQ-K112 : Dual-gate champion (118.6 tok/s, PPL 8.041, 37/40, 12/12 copy)
+#   .\launch_best_rtx3070.ps1 -Mode gsq-k120  # GSQ-K120 : Quality champion   (111.3 tok/s, PPL 7.410, 36/40, 12/12 copy)
+#   .\launch_best_rtx3070.ps1 -Mode k112      # K112-AIF20h : Quality-leaning hybrid (110.4 tok/s, PPL 7.907, 8K)
 #   .\launch_best_rtx3070.ps1 -Mode k116      # K116-AIF20h : Speed-leaning hybrid   (115.2 tok/s, 36/40 eval, 8K)
 #   .\launch_best_rtx3070.ps1 -Mode k108      # K108-v3     : Stock v0.8.2.2 / sm86  (108.55 tok/s, 8K)
 #   .\launch_best_rtx3070.ps1 -Mode lossless  # Lossless    : Unpruned 2.9bpw + moe_seed.mcs (40/40, 32K)
@@ -9,8 +11,8 @@
 # OpenAI-compatible API & Web UI: http://127.0.0.1:8080
 # =============================================================================
 param(
-    [ValidateSet('k112', 'k116', 'k108', 'lossless')]
-    [string]$Mode = 'k112',
+    [ValidateSet('gsq-k112', 'gsq-k120', 'gsq-k116', 'k112', 'k116', 'k108', 'lossless')]
+    [string]$Mode = 'gsq-k112',
     [int]$Port = 8080,
     [int]$Ctx = 0
 )
@@ -42,7 +44,7 @@ try {
     $idleVram = [int]((& nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | Select-Object -First 1).Trim())
     Write-Host "== Server: $Server" -ForegroundColor Gray
     Write-Host "== Idle GPU VRAM before launch: $idleVram MiB" -ForegroundColor Gray
-    if ($Mode -in @('k112', 'k116', 'k108') -and $idleVram -gt 750) {
+    if ($Mode -in @('gsq-k112', 'gsq-k120', 'gsq-k116', 'k112', 'k116', 'k108') -and $idleVram -gt 750) {
         Write-Warning "Idle VRAM is $idleVram MiB (> 750 MiB). Close browsers/Electron apps so the model stays 100% on GPU."
     }
 } catch {
@@ -57,6 +59,51 @@ $savedEnv = @{
 
 try {
     switch ($Mode) {
+        'gsq-k112' {
+            $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-GSQ-IQ2S-K112-00001-of-00002.gguf'
+            $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }
+            $env:LLAMA_Q4S_PIPESTOP      = '0.95'
+            $env:LLAMA_Q4S_PIPESTOP_NMAX = '2'
+            Remove-Item Env:LLAMA_MOE_CACHE_SEED -ErrorAction SilentlyContinue
+            $SrvArgs = @(
+                '-m', $Model, '--ple', $Ple,
+                '--host', '127.0.0.1', '--port', "$Port",
+                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '300',
+                '-np', '1', '-fa', 'on', '-ctk', 'sjkvarn4', '-ctv', 'sjkvarn4',
+                '--spec-draft-n-max', '2', '--spec-draft-n-min-adaptive', '1'
+            )
+            Write-Host "== Launching GSQ-IQ2S-K112 (118.6 tok/s, PPL 8.041, 37/40 eval, 12/12 copy, 100% GPU)" -ForegroundColor Green
+        }
+        'gsq-k120' {
+            $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-GSQ-IQ2S-K120-00001-of-00002.gguf'
+            $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }
+            $env:LLAMA_Q4S_PIPESTOP      = '0.95'
+            $env:LLAMA_Q4S_PIPESTOP_NMAX = '2'
+            Remove-Item Env:LLAMA_MOE_CACHE_SEED -ErrorAction SilentlyContinue
+            $SrvArgs = @(
+                '-m', $Model, '--ple', $Ple,
+                '--host', '127.0.0.1', '--port', "$Port",
+                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '300',
+                '-np', '1', '-fa', 'on', '-ctk', 'sjkvarn4', '-ctv', 'sjkvarn4',
+                '--spec-draft-n-max', '2', '--spec-draft-n-min-adaptive', '1'
+            )
+            Write-Host "== Launching GSQ-IQ2S-K120 (111.3 tok/s, PPL 7.410, KLD 0.904, 36/40 eval, 12/12 copy, 100% GPU)" -ForegroundColor Green
+        }
+        'gsq-k116' {
+            $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-GSQ-IQ2S-K116-00001-of-00002.gguf'
+            $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }
+            $env:LLAMA_Q4S_PIPESTOP      = '0.95'
+            $env:LLAMA_Q4S_PIPESTOP_NMAX = '2'
+            Remove-Item Env:LLAMA_MOE_CACHE_SEED -ErrorAction SilentlyContinue
+            $SrvArgs = @(
+                '-m', $Model, '--ple', $Ple,
+                '--host', '127.0.0.1', '--port', "$Port",
+                '-c', "$UseCtx", '-ngl', '99', '--fit', 'off', '-fitt', '300',
+                '-np', '1', '-fa', 'on', '-ctk', 'sjkvarn4', '-ctv', 'sjkvarn4',
+                '--spec-draft-n-max', '2', '--spec-draft-n-min-adaptive', '1'
+            )
+            Write-Host "== Launching GSQ-IQ2S-K116 (113.4 tok/s, PPL 7.756, 12/12 copy, 100% GPU)" -ForegroundColor Green
+        }
         'k112' {
             $Model  = Join-Path $Root 'models\Qwen4-35B-A3B-ATX-EN-Only-K112-AIF20h.gguf'
             $UseCtx = if ($Ctx -gt 0) { $Ctx } else { 8192 }

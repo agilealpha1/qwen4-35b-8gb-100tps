@@ -58,3 +58,15 @@ Deliverables kept: patches/03_aif20.patch (21 files, +611/-4; AIF20 type, CPU+CU
   AIF25_V3 slab-dequant source path for llama-quantize, LLAMA_AIF20_FIRST/LAST/LAYERS layer selection, test-aif20, test-backend-ops cases).
   Verified: 01 + 02 + 03 apply cleanly on 3cd81237 and reproduce src exactly.
 Best models: K112-AIF20h (quality-leaning, 110.4 tok/s / PPL 7.907), K116-AIF20h (speed-leaning, 115.2 tok/s / PPL 8.416).
+
+== External comparison: ISTA-DASLab Qwen4-35B-A3B-GSQ-RCO IQ2_S (2026-12-12) ==
+Source: huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF, IQ2_S 13,386,391,840 B, sha256 d7d93422...af11 verified. Our qwen4_ple_iq4_nl.gguf serves as its n-gram shard.
+Unpruned + --n-cpu-moe auto: loads, 21.0 tok/s (5.25 GiB experts on host, RAM headroom 0.76 GiB -> paging). Not viable on 16 GB RAM.
+Pruned with prune_gguf.py (expert_stats_v3_k120.json, byte slicing, no requant); files must keep the -00001-of-00002 suffix (split.count=2).
+  GSQ-IQ2S-K108  7,247,945,920 B (1.02 GB BF16 token_embd on host): 120.17 tok/s (K108-v3 108.67), prefill 532.7, resident, peak 7231 MiB | EN KLD 1.0734 PPL 8.618 eval 34/40
+  GSQ-IQ2S-K112  7,413,850,880 B (1.02 GB BF16 token_embd on host): 118.56 tok/s (K108-v3 109.04), prefill 516.7, resident, peak 7379 MiB | EN KLD 0.9945 PPL 8.041 eval 37/40 copy 12/12
+GSQ-IQ2S-K112 meets both Stage 2 gates (>115 tok/s, > baseline, EN PPL < 8.08, resident). Caveat: its file is 0.65 GB larger than K108-v3 because the BF16 embedding lives in host RAM; VRAM peak is 7379 MiB vs K108-v3 7213-7331 MiB.
+  GSQ-IQ2S-K116  7,579,755,840 B: 113.39 tok/s (K108-v3 109.29), prefill 489.1, accept 73.4%, resident, peak 7563 MiB | EN KLD 0.9611 PPL 7.756 code PPL 1.375 copy 12/12 eval 34/40
+  GSQ-IQ2S-K120  7,745,660,832 B: 111.29 tok/s (K108-v3 106.62), prefill 487.7, accept 70.8%, resident, peak 7676 MiB | EN KLD 0.9044 PPL 7.410 code PPL 1.377 copy 12/12 eval 36/40
+  Note: baseline rounds in this run spread 100.3-111.7 tok/s (thermal/background noise); K116/K120 still beat their paired baseline but miss 115.
+GSQ frontier (decode / EN PPL): K108 120.2/8.618 | K112 118.6/8.041 (both gates) | K116 113.4/7.756 | K120 111.3/7.410 (better PPL than K112-v3 7.588, fits 8 GB)

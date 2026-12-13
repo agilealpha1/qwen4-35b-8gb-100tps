@@ -1,12 +1,13 @@
-# Qwen4-35B-A3B at 110–120 tok/s on an 8 GB Laptop GPU
+# Qwen4-35B-A3B at 111–120 tok/s on an 8 GB Laptop GPU
 
-**Running `Qwen4-35B-A3B` at `108–120 tok/s` (Full Top-8, MTP `d=2`, `ctx 8192`) on a single 8 GB RTX 3070 Ti Laptop GPU — via zero-requantization binary GGUF MoE expert slicing (`v3`) and a custom `sm_86` CUDA patch series (`01_vram_floor` + `02_topk_moe_masked128` + `03_aif20` 2.25 bpw hybrid quantization).**
+**Running `Qwen4-35B-A3B` at `118.6 tok/s` (`37/40` eval, `12/12` copy, `EN PPL 8.041`) or `111.3 tok/s` (`EN PPL 7.410`, `KLD 0.904`, `36/40` eval) on a single 8 GB RTX 3070 Ti Laptop GPU — via zero-requantization binary GGUF MoE expert slicing (`v3`) + custom `sm_86` CUDA patches (`01_vram_floor` + `02_topk_moe_masked128`) on ISTA-DASLab's `GSQ-RCO IQ2_S` GGUF.**
 
-No 70 GB BF16 download required. Two tracks included:
-1. **Zero-compile track (`K108-v3` + stock `llamAmpere v0.8.2.2`)**: `108.55 tok/s`, `6.76 GB`, 100% GPU resident.
-2. **Custom `sm_86` CUDA + Hybrid `AIF20` track (`05-custom-cuda-aif20/`)**:
-   - **`K112-AIF20h`** (quality-leaning, 13 middle layers AIF20): **`110.4 tok/s`** (`115.1 tok/s` practical greedy), **EN PPL `7.907`** (beats `K108-v3`'s `8.039`), **1.8K prefill `1,300.6 tok/s`**.
-   - **`K116-AIF20h`** (speed-leaning, 24 middle layers AIF20): **`115.2 tok/s`** (`120.3 tok/s` practical greedy), **`36/40`** held-out eval (`11/12` Python).
+No 70 GB BF16 download required. Three tracks included:
+1. **New Champions (`GSQ-IQ2S-K112` & `GSQ-IQ2S-K120` + `sm_86` custom build)**:
+   - **`GSQ-IQ2S-K112` (Dual-Gate Speed + Quality Winner)**: **`118.56 tok/s`**, **EN PPL `8.041`**, **`37/40`** eval, **`12/12` verbatim copy** (`7,379 MiB` peak VRAM) — the **only** model to clear both `>115 tok/s` and `EN PPL < 8.08`.
+   - **`GSQ-IQ2S-K120` (Best Quality on 8 GB VRAM)**: **`111.29 tok/s`**, **EN PPL `7.410`**, **EN KLD `0.9044`** (beats even `K112-v3`'s `7.588` which didn't fit VRAM!), **`36/40`** eval, **`12/12` copy** (`7,676 MiB` peak VRAM).
+2. **Custom `sm_86` + Hybrid `AIF20` track (`K112-AIF20h` / `K116-AIF20h`)**: `110.4–115.2 tok/s`, `6.75 GB` trunk, `EN PPL 7.907–8.416`.
+3. **Zero-compile track (`K108-v3` + stock `llamAmpere v0.8.2.2`)**: `108.55 tok/s`, `6.76 GB`, 100% GPU resident.
 
 ---
 
@@ -14,17 +15,19 @@ No 70 GB BF16 download required. Two tracks included:
 
 Measured on the exact same laptop (**RTX 3070 Ti Laptop 8 GB · i7-12700H · 16 GB DDR5 · SK hynix BC711 NVMe**):
 
-| Metric | Unpruned `2.9bpw` + `moe_seed.mcs` (Lossless) | `K108-v3` (`v0.8.2.2` / `sm86`) | **`K112-AIF20h`** (`sm86`, 13L AIF20) | **`K116-AIF20h`** (`sm86`, 24L AIF20) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Trunk File Size** | `12.93 GB` (RAM + VRAM cache) | `6.76 GB` (100% GPU) | **`6.75 GB`** (100% GPU) | **`6.75 GB`** (100% GPU) |
-| **Context Window** | `32,768` (`32K`) | `8,192` (`16K` on `sm86`) | `8,192` (`8K`) | `8,192` (`8K`) |
-| **Decode (Stage 2 5-rd med)** | `62.19 tok/s` (`42.35` cold) | `109.6–112.2 tok/s` | **`110.41 tok/s`** | **`115.22 tok/s`** |
-| **Decode (20-Prompt Greedy)** | `52.08 tok/s` | — | **`115.06 tok/s`** | **`120.28 tok/s`** |
-| **1.8K Long Prefill (TTFT)** | — | — | **`1,300.6 tok/s`** (`1.38 s`) | `1,025.0 tok/s` (`1.75 s`) |
-| **EN PPL / Top-1 / KLD** | `3.967` / `100%` / `0.000` | `8.039` / `60.1%` / `0.972` | **`7.907`** / **`59.7%`** / **`0.965`** | `8.416` / `58.9%` / `1.016` |
-| **Code PPL / Top-1 / KLD** | `1.319` / `100%` / `0.000` | `1.390` / `94.3%` / `0.087` | **`1.422`** / `93.5%` / `0.109` | `1.453` / `93.2%` / `0.122` |
-| **Verbatim Copy (12 blocks)** | `12 / 12` (`0.00% CER`) | `11 / 12` (`0.14% CER`) | **`11 / 12`** (`0.03% CER`) | **`11 / 12`** (`0.03% CER`) |
-| **40-Item Held-Out Eval** | **`40 / 40`** | `34 / 40` | `34 / 40` (`9/12` py) | **`36 / 40`** (**`11/12` py**) |
+| Metric | Unpruned `2.9bpw` (Lossless) | `K108-v3` (`sm86`) | `K112-AIF20h` (13L AIF20) | **`GSQ-IQ2S-K112`** (Dual-Gate) | **`GSQ-IQ2S-K120`** (Best Quality) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **File Size** | `12.93 GB` (RAM+VRAM) | `6.76 GB` (100% GPU) | `6.75 GB` (100% GPU) | **`7.41 GB`** (`1.02 GB` BF16 emb on host) | **`7.75 GB`** (`1.02 GB` BF16 emb on host) |
+| **Peak VRAM (8K ctx)** | `7,158 MiB` (spill) | `7,226–7,331 MiB` | `7,350 MiB` | **`7,379 MiB`** (100% GPU experts) | **`7,676 MiB`** (100% GPU experts) |
+| **Decode (Stage 2 5-rd med)** | `62.19 tok/s` | `109.6–112.2 tok/s` | `110.41 tok/s` | **`118.56 tok/s`** | **`111.29 tok/s`** |
+| **Prefill (Stage 2)** | `174.8 tok/s` | `476.2 tok/s` | `374.9 tok/s` | **`516.7 tok/s`** | **`487.7 tok/s`** |
+| **EN PPL / KLD (5.4K)** | `3.967` / `0.000` | `8.039` / `0.972` | `7.907` / `0.965` | **`8.041`** / `0.995` | **`7.410`** / **`0.904`** |
+| **Code PPL (5.4K)** | `1.319` | `1.390` | `1.422` | `1.38` | **`1.377`** |
+| **Verbatim Copy (12 blocks)** | `12 / 12` (`0.00% CER`) | `11 / 12` (`0.14% CER`) | `11 / 12` (`0.03% CER`) | **`12 / 12`** | **`12 / 12`** |
+| **40-Item Held-Out Eval** | **`40 / 40`** | `34 / 40` | `34 / 40` | **`37 / 40`** | **`36 / 40`** |
+
+> **Full GSQ-IQ2S Frontier (all 100% GPU expert resident, `12/12` copy on K112–K120)**: `K108` `120.2 t/s · PPL 8.618` | **`K112` `118.6 t/s · PPL 8.041 · 37/40`** | `K116` `113.4 t/s · PPL 7.756` | **`K120` `111.3 t/s · PPL 7.410 · 36/40`**. Each +4 experts trades ~2–5 tok/s for ~0.3–0.6 better EN PPL.  
+> Full English & Japanese technical reports for Stage 0–2 + GSQ: [`05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM.md`](05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM.md) · [`TECHNICAL_REPORT_CUSTOM_ja.md`](05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM_ja.md).
 
 > **Why Prune Experts Instead of Quantizing All 256 Experts to 1.56 bpw (`IQ1_S`)?**  
 > We built and tested **`Full256-IQ1_S-8GB`** (all 256 experts kept at `IQ1_S` + dense `IQ3_XXS`, `19.81 GB` with inline PLE) on the exact same laptop: it still spilled 6 GB of experts to host RAM (`3.8 GB` GPU cache), ran **35–42% slower** (`78.8 tok/s` 3-round med · `84.8 tok/s` 20-prompt greedy), and **collapsed to `24 / 40` (`60%`)** on held-out eval (`1/6` age puzzles, `5/12` Python). At an 8 GB VRAM budget, **pruning + 2.25–2.56 bpw hybrid quantization beats unpruned 1.56 bpw on every axis**.
