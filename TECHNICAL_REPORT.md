@@ -228,6 +228,18 @@ Applying our exact same zero-requantization binary slicer (`prune_gguf.py` + `ex
 
 *Note: Paired `K108-v3` baseline rounds varied `100.3–111.7 tok/s` due to laptop thermals, and `K116/K120` beat their paired baseline in every round. Every +4 experts trades ~2–5 tok/s for ~0.3–0.6 better EN PPL. See full EN/JA reports: [`05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM.md`](./05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM.md) and [`TECHNICAL_REPORT_CUSTOM_ja.md`](./05-custom-cuda-aif20/TECHNICAL_REPORT_CUSTOM_ja.md).*
 
+### 7.4 Cross-Architecture Reference: 4B Dense Distill (`DeepSeek-V4-Pro-Qwen3.5-4B-Q8_0`, `2026-12-18`)
+
+As an 8 GB VRAM dense-model reference, we benchmarked [`mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF`](https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF) (`Q8_0`, `4.7 GB`, `-c 8192 -ngl 99 -fa on`) on the exact same laptop (`03-benchmarks/bench_ds4_4b.py`):
+
+| Model | Peak VRAM | Decode (`tok/s`) | Prefill (`tok/s`) | 40-Item Total | Numbers | Word | Age | Python |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`DS4-Qwen35-4B-Q8`** (4B dense) | **`6,046 MiB`** | `113.48` (peak `128.0`) | `265.0` | `29 / 40` | **`12/12`** | **`10/10`** | **`6/6`** | **`1/12`** |
+| **`GSQ-IQ2S-K112`** (35B MoE) | `7,379 MiB` | **`118.56`** | **`516.7`** | **`37 / 40`** | `12/12` | `9/10` | `6/6` | **`10/12`** |
+| **`GSQ-IQ2S-K120`** (35B MoE) | `7,676 MiB` | `111.29` | `487.7` | **`36 / 40`** | `12/12` | `9/10` | `6/6` | **`9/12`** |
+
+**Takeaway:** The 4B Q8 distill achieves a **perfect `28/28` on math and reasoning** while using only `6.0 GB` VRAM, but **collapses on Python (`1/12`)** because 10/11 Python failures are `IndentationError` (missing leading spaces after `for`/`while`/`if`). For general coding + reasoning on 8 GB VRAM, pruned 35B MoE (`GSQ-K112` / `GSQ-K120`) remains decisively stronger and faster.
+
 ---
 
 ## 8. Workspace Files & Reproducibility

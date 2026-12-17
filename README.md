@@ -31,6 +31,8 @@ Measured on the exact same laptop (**RTX 3070 Ti Laptop 8 GB · i7-12700H · 16 
 
 > **Why Prune Experts Instead of Quantizing All 256 Experts to 1.56 bpw (`IQ1_S`)?**  
 > We built and tested **`Full256-IQ1_S-8GB`** (all 256 experts kept at `IQ1_S` + dense `IQ3_XXS`, `19.81 GB` with inline PLE) on the exact same laptop: it still spilled 6 GB of experts to host RAM (`3.8 GB` GPU cache), ran **35–42% slower** (`78.8 tok/s` 3-round med · `84.8 tok/s` 20-prompt greedy), and **collapsed to `24 / 40` (`60%`)** on held-out eval (`1/6` age puzzles, `5/12` Python). At an 8 GB VRAM budget, **pruning + 2.25–2.56 bpw hybrid quantization beats unpruned 1.56 bpw on every axis**.
+>
+> **4B Dense Distill Reference (`DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic.Q8_0`)**: Tested on the same laptop (`6,046 MiB` peak VRAM, `113.5 tok/s` decode, `265.0 tok/s` prefill): scores a perfect **`28/28`** on numbers + word + age puzzles, but drops to **`1/12`** on Python (`10/11` failures are `IndentationError` missing leading spaces) for **`29/40`** total — confirming `GSQ-K112` (`37/40` @ `118.6 tok/s`) as the stronger all-around coding + reasoning daily driver.
 
 *Hardware Roofline context (hand-written 120-line Win64 NASM AVX2 probe in `01-asm-roofline/`): NVMe Direct-IO = `3.53 GB/s` (`1.86 tok/s` proj.) · 20-thread DDR5 = `63.40 GB/s` (`33.37 tok/s` proj.).*
 

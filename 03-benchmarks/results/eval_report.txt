@@ -1,5 +1,6 @@
 model            total        numbers  word problems    age puzzles         python
 unpruned        40/40       12/12          10/10           6/6           12/12    
+DS4-Qwen35-4B-Q8  29/40       12/12          10/10           6/6            1/12    
 Full256-IQ1_S   24/40        9/12           9/10           1/6            5/12    
 GSQ-IQ2S-K108   34/40       12/12           9/10           6/6            7/12    
 GSQ-IQ2S-K112   37/40       12/12           9/10           6/6           10/12    
@@ -19,49 +20,60 @@ K116-AIF20h     36/40       11/12           8/10           6/6           11/12
 K120-AIF20      32/40       11/12           9/10           5/6            7/12    
 K96             13/40        3/12           0/10           0/6           10/12    
 
-per item (+ pass, - fail):  unpruned Full256-IQ1_S GSQ-IQ2S-K108 GSQ-IQ2S-K112 GSQ-IQ2S-K116 GSQ-IQ2S-K120 K104-v2 K108-v2 K108-v3 K108-v3_sm86 K108-v3_top6 K112 K112-AIF20h K112-v2 K112-v2_v0822 K112-v3 K116-AIF20h K120-AIF20 K96
-  n01      +           +             +             +             +             +          +       +       +         +            +        +        +         +          +          +         +          +       + 
-  n02      +           +             +             +             +             +          +       +       +         +            +        +        +         +          +          +         +          +       + 
-  n03      +           -             +             +             +             +          -       +       +         +            +        -        +         +          +          +         +          +       - 
-  n04      +           -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  n05      +           +             +             +             +             +          -       -       +         +            -        -        +         -          -          +         +          +       - 
-  n06      +           -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  n07      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  n08      +           +             +             +             +             +          -       +       +         -            +        -        -         +          +          +         -          -       - 
-  n09      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  n10      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  n11      +           +             +             +             +             +          +       +       +         +            +        +        +         +          +          +         +          +       + 
-  n12      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w01      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w02      +           -             +             +             +             +          +       +       -         -            +        -        +         +          +          +         -          +       - 
-  w03      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w04      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w05      +           +             -             -             -             -          -       -       -         -            -        -        -         -          -          -         -          -       - 
-  w06      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w07      +           +             +             +             +             +          -       +       +         -            -        -        +         +          +          -         +          +       - 
-  w08      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w09      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  w10      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  a01      +           -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  a02      +           -             +             +             +             +          +       +       +         +            +        -        -         +          +          +         +          +       - 
-  a03      +           -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          -       - 
-  a04      +           -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  a05      +           +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  a06      +           -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
-  p01      +           -             -             +             -             -          +       +       -         +            +        -        -         +          -          -         +          -       - 
-  p02      +           -             +             +             +             -          -       +       +         +            -        +        +         +          +          +         +          -       + 
-  p03      +           -             -             +             +             +          -       +       +         +            -        +        -         +          +          +         +          -       + 
-  p04      +           +             +             -             -             -          +       +       -         -            -        +        +         +          -          -         +          +       + 
-  p05      +           -             +             +             +             +          +       +       +         +            -        +        +         +          +          +         +          +       + 
-  p06      +           -             -             +             -             +          +       -       -         +            -        +        -         +          +          +         -          -       - 
-  p07      +           -             +             +             +             +          +       +       +         +            -        +        +         +          +          +         +          +       + 
-  p08      +           -             +             +             -             +          +       +       +         +            -        +        +         -          +          -         +          +       + 
-  p09      +           +             -             -             +             +          -       +       +         +            -        +        +         +          +          -         +          -       + 
-  p10      +           +             +             +             -             +          -       +       -         -            -        -        +         -          -          +         +          +       + 
-  p11      +           +             -             +             +             +          +       +       +         -            -        +        +         +          -          +         +          +       + 
-  p12      +           +             +             +             +             +          +       +       +         +            -        +        +         +          -          +         +          +       + 
+per item (+ pass, - fail):  unpruned DS4-Qwen35-4B-Q8 Full256-IQ1_S GSQ-IQ2S-K108 GSQ-IQ2S-K112 GSQ-IQ2S-K116 GSQ-IQ2S-K120 K104-v2 K108-v2 K108-v3 K108-v3_sm86 K108-v3_top6 K112 K112-AIF20h K112-v2 K112-v2_v0822 K112-v3 K116-AIF20h K120-AIF20 K96
+  n01      +            +               +             +             +             +             +          +       +       +         +            +        +        +         +          +          +         +          +       + 
+  n02      +            +               +             +             +             +             +          +       +       +         +            +        +        +         +          +          +         +          +       + 
+  n03      +            +               -             +             +             +             +          -       +       +         +            +        -        +         +          +          +         +          +       - 
+  n04      +            +               -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n05      +            +               +             +             +             +             +          -       -       +         +            -        -        +         -          -          +         +          +       - 
+  n06      +            +               -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n07      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n08      +            +               +             +             +             +             +          -       +       +         -            +        -        -         +          +          +         -          -       - 
+  n09      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n10      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  n11      +            +               +             +             +             +             +          +       +       +         +            +        +        +         +          +          +         +          +       + 
+  n12      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w01      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w02      +            +               -             +             +             +             +          +       +       -         -            +        -        +         +          +          +         -          +       - 
+  w03      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w04      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w05      +            +               +             -             -             -             -          -       -       -         -            -        -        -         -          -          -         -          -       - 
+  w06      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w07      +            +               +             +             +             +             +          -       +       +         -            -        -        +         +          +          -         +          +       - 
+  w08      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w09      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  w10      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a01      +            +               -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a02      +            +               -             +             +             +             +          +       +       +         +            +        -        -         +          +          +         +          +       - 
+  a03      +            +               -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          -       - 
+  a04      +            +               -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a05      +            +               +             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  a06      +            +               -             +             +             +             +          +       +       +         +            +        -        +         +          +          +         +          +       - 
+  p01      +            -               -             -             +             -             -          +       +       -         +            +        -        -         +          -          -         +          -       - 
+  p02      +            -               -             +             +             +             -          -       +       +         +            -        +        +         +          +          +         +          -       + 
+  p03      +            -               -             -             +             +             +          -       +       +         +            -        +        -         +          +          +         +          -       + 
+  p04      +            +               +             +             -             -             -          +       +       -         -            -        +        +         +          -          -         +          +       + 
+  p05      +            -               -             +             +             +             +          +       +       +         +            -        +        +         +          +          +         +          +       + 
+  p06      +            -               -             -             +             -             +          +       -       -         +            -        +        -         +          +          +         -          -       - 
+  p07      +            -               -             +             +             +             +          +       +       +         +            -        +        +         +          +          +         +          +       + 
+  p08      +            -               -             +             +             -             +          +       +       +         +            -        +        +         -          +          -         +          +       + 
+  p09      +            -               +             -             -             +             +          -       +       +         +            -        +        +         +          +          -         +          -       + 
+  p10      +            -               +             +             +             -             +          -       +       -         -            -        -        +         -          -          +         +          +       + 
+  p11      +            -               +             -             +             +             +          +       +       +         -            -        +        +         +          -          +         +          +       + 
+  p12      +            -               +             +             +             +             +          +       +       +         +            -        +        +         +          -          +         +          +       + 
 
 failures:
+  DS4-Qwen35-4B-Q8 p01: IndentationError: expected an indented block after 'for' statement on line 27
+  DS4-Qwen35-4B-Q8 p02: IndentationError: expected an indented block after 'for' statement on line 8
+  DS4-Qwen35-4B-Q8 p03: IndentationError: expected an indented block after 'while' statement on line 15
+  DS4-Qwen35-4B-Q8 p05: IndentationError: expected an indented block after 'while' statement on line 6
+  DS4-Qwen35-4B-Q8 p06: IndentationError: expected an indented block after 'for' statement on line 3
+  DS4-Qwen35-4B-Q8 p07: IndentationError: expected an indented block after 'while' statement on line 4
+  DS4-Qwen35-4B-Q8 p08: IndentationError: expected an indented block after 'for' statement on line 9
+  DS4-Qwen35-4B-Q8 p09: IndentationError: expected an indented block after 'if' statement on line 3
+  DS4-Qwen35-4B-Q8 p10: IndentationError: expected an indented block after 'for' statement on line 7
+  DS4-Qwen35-4B-Q8 p11: AssertionError
+  DS4-Qwen35-4B-Q8 p12: IndentationError: expected an indented block after 'if' statement on line 6
   Full256-IQ1_S  n03: 2752
   Full256-IQ1_S  n04: 948
   Full256-IQ1_S  n06: 195
